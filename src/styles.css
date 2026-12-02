@@ -1072,6 +1072,10 @@ body:not(.robot-asm) #robotParts { display: none; }
   .project-btn { max-width: 130px; font-size: 12.5px; padding: 6px 8px; }
   .top-search { display: none; }
   .project-menu { margin-left: 0; }
+  /* Ask AI and Settings stay pinned at the right edge while the rest of the bar scrolls under them, so they are never pushed off-screen. */
+  .topbar > #workspacesBtn, .topbar > #communityBtn, .topbar > #feedbackBtn { padding: 6px 9px; font-size: 12.5px; }
+  .topbar > #settingsBtn { position: sticky; right: 0; z-index: 2; background: var(--ink); box-shadow: -8px 0 8px var(--ink); }
+  .topbar > #aiBtn { position: sticky; right: 44px; z-index: 2; background: var(--ink); }
   .menu { position: fixed; top: 54px; right: 8px; max-width: calc(100vw - 16px); }
   .tool { width: 40px; height: 34px; }
   .toolbar { height: 44px; overflow-x: auto; scrollbar-width: none; }
