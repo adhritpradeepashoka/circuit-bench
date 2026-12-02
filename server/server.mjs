@@ -320,10 +320,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else console.log('[vlab] WARNING: no DATABASE_URL — roles are kept in memory and reset on every restart');
   const ownerEmails = String(process.env.OWNER_EMAIL || '').split(',').map(x => x.trim()).filter(Boolean);
   if (!ownerEmails.length) console.log('[vlab] WARNING: OWNER_EMAIL is not set — nobody can administer accounts');
-  if (!process.env.SESSION_SECRET) console.log('[vlab] WARNING: no SESSION_SECRET — everyone is signed out on every restart');
+  // Without SESSION_SECRET the signing key was random per start, so every deploy or Render wake-up signed everyone out. DATABASE_URL is stable, so use it as the fallback key.
+  const sessionSecret = process.env.SESSION_SECRET || (process.env.DATABASE_URL ? `sessions:${process.env.DATABASE_URL}` : undefined);
+  if (!sessionSecret) console.log('[vlab] WARNING: no SESSION_SECRET (and no DATABASE_URL) — everyone is signed out on every restart');
   const accounts = createAccounts({
     store, ownerEmails, verifyGoogle: createGoogleVerifier({ clientId }),
-    sessions: createSessions({ secret: process.env.SESSION_SECRET || undefined }),
+    sessions: createSessions({ secret: sessionSecret }),
     presence: createPresence({ cap: Number(process.env.MAX_FREE_CONCURRENT) || 0 }),
     freeHostedAi: process.env.FREE_HOSTED_AI === '1',
     teacherSignup: process.env.TEACHER_SIGNUP !== '0',
