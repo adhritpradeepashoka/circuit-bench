@@ -66,3 +66,12 @@ test('a battery of any size is one plain request: cells, capacity, C rating and 
   assert.deepEqual(q.actions, [{ op: 'add_part', id: 'battery1', part: 'battery-3s-2200-100' }]); assert.match(q.explanation, /3S 2200 mAh 100C/);
   assert.equal(quickAssembly('why is my 3s 2200mah battery hot?', { instances: [], mates: [], catalog: [] }), null);
 });
+
+test('a battery plus other named parts: the battery is added and the rest is said out loud, never silently dropped', () => {
+  const empty = { instances: [], mates: [], catalog: [] };
+  const q = quickAssembly('build a flying wing with a 50mm EDF, 3S 2200mAh battery and a CoreWing F405 WING MINI flight controller', empty);
+  assert.equal(q.actions.length, 1);
+  assert.match(q.explanation, /only the battery/);
+  assert.match(q.explanation, /edf/); assert.match(q.explanation, /flight controller/);
+  assert.doesNotMatch(quickAssembly('add a 2200mah 3s 100c battery', empty).explanation, /only the battery/);
+});

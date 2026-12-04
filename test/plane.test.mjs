@@ -106,3 +106,16 @@ test('one plane part is one part: "add an edf" does not build the whole plane, a
   assert.ok(!findTypes('add a 3s 2200mah 100c battery').includes('battery')); assert.ok(!findTypes('add a lipo battery').includes('battery'));
   assert.ok(findTypes('add a 9v battery').includes('battery') && findTypes('add 3 batteries').includes('battery'));
 });
+
+test('plane and drone builders start to the right of a wide existing part (a breadboard is wider than 220 px)', async () => {
+  const { PART_DEFS } = await import('../src/core/parts.js');
+  const { quickPlane } = await import('../src/core/quick-plane.js');
+  const bb = PART_DEFS.breadboard, uno = PART_DEFS['arduino-uno'];
+  assert.ok(bb && uno);
+  const circuit = { parts: [{ id: 'uno-1', type: 'arduino-uno', x: 40, y: 56 }, { id: 'bb-1', type: 'breadboard', x: 360, y: 78 }], wires: [] };
+  for (const q of [quickPlane('build a flying wing with an edf', circuit), quickDrone('build a 5 inch drone', circuit)]) {
+    assert.ok(q);
+    const first = Math.min(...q.actions.filter(a => a.op === 'add_part').map(a => a.x));
+    assert.ok(first >= 360 + bb.w, `new parts start at x=${first}, past the breadboard's right edge ${360 + bb.w}`);
+  }
+});

@@ -1,6 +1,7 @@
 // The instant plane builder: "build a flying wing with an EDF", "wire up my plane", "make a fixed wing circuit" are answered by rules, not a language model,
 // for the same reason as quick-drone.js: it is about two dozen exact wires. Places the parts in tidy columns and wires them exactly as plane-wiring.js checks.
 // The flight controller is GENERIC: a real board (a CoreWing F405 Wing Mini, say) names its pads differently, and the answer says so instead of pretending to know it.
+import { PART_DEFS } from './parts.js';
 const T = id => `custom-${id}`;
 const WORDS = /\b(plane|airplane|aeroplane|fixed[- ]?wing|flying[- ]?wing|wing|edf|jet|glider|elevons?)\b/;
 const VERBS = /\b(build|make|create|set ?up|wire|wiring|circuit|add|design|need|want|give|how)\b/;
@@ -17,7 +18,7 @@ export function quickPlane(instruction, circuit = { parts: [], wires: [] }) {
   if (!wantsBuild && !wantsWire) return null;
   if (wantsBuild && !wantsWire && !/\b(plane|airplane|aeroplane|fixed[- ]?wing|flying[- ]?wing|glider|circuit|electronics|wiring)\b/.test(t) && !/\b(build|make|create|set ?up|wire|design|rig)\b/.test(t)) return null;      // "add an edf" is one part, not the whole plane
   const edf = /\b(edf|ducted|jet)\b/.test(t), actions = [], id = {};
-  const bx = parts.length ? Math.round(Math.max(...parts.map(p => (p.x || 0) + 220)) / 10) * 10 + 40 : 40;
+  const bx = parts.length ? Math.round(Math.max(...parts.map(p => (p.x || 0) + Math.max(220, PART_DEFS[p.type]?.w || 0))) / 10) * 10 + 40 : 40;
   const ensure = (key, type, x, y, wantId, extra = {}) => {
     const found = type === 'servo' ? null : has(type)[0];
     if (found) { id[key] = found.id; return; }

@@ -48,10 +48,17 @@ export function parseBatteryId(text) {
   return `battery-${cells}s-${mah}-${c && c >= 10 && c <= 200 ? c : 75}${m ? `-${+m[1]}x${+m[2]}x${+m[3]}` : ''}`;
 }
 
+/** Other parts named in the same sentence as a battery. The instant rules only place the battery, so say plainly what they left alone instead of looking like the whole request was done. */
+const OTHER_PARTS = /\b(edf|ducted fans?|fans?|motors?|props?|propellers?|escs?|flight controllers?|fcs?|servos?|frames?|wings?|fuselage|cameras?|receivers?|vtx|gps|antennas?|canopy|nose|tail)\b/g;
+function leftOut(t) {
+  const named = [...new Set((t.match(OTHER_PARTS) || []).map(w => w.replace(/s$/, '')))];
+  return named.length ? ` That was only the battery: I did not add or place the ${named.join(', ')} from your sentence. Ask for them one at a time (for example “add an EDF”), or use a hosted AI for a whole build.` : '';
+}
+
 export function quickAssembly(instruction, scene) {
   const t = String(instruction || '').toLowerCase().replace(/[“”"]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 200 || !scene || !Array.isArray(scene.instances)) return null;
-  if (!/\?$|^(why|what|how|which)\b/.test(t)) { const bid = parseBatteryId(t); if (bid) { const bat = nextId(scene, 'battery', []), [, cells, mah, c, size] = /^battery-(\d)s-(\d+)-(\d+)(?:-(.+))?$/.exec(bid); return { actions: [{ op: 'add_part', id: bat, part: bid }], explanation: `Adding a ${cells}S ${mah} mAh ${c}C battery.${size ? ` Its size is the ${size} mm you gave.` : ' Its size is a guess from the capacity; give the length, width and height in mm (for example 115x35x25) if you know them.'} Press Apply to see it.` }; } }
+  if (!/\?$|^(why|what|how|which)\b/.test(t)) { const bid = parseBatteryId(t); if (bid) { const bat = nextId(scene, 'battery', []), [, cells, mah, c, size] = /^battery-(\d)s-(\d+)-(\d+)(?:-(.+))?$/.exec(bid); return { actions: [{ op: 'add_part', id: bat, part: bid }], explanation: `Adding a ${cells}S ${mah} mAh ${c}C battery.${size ? ` Its size is the ${size} mm you gave.` : ' Its size is a guess from the capacity; give the length, width and height in mm (for example 115x35x25) if you know them.'} Press Apply to see it.${leftOut(t)}` }; } }
   if (!MOUNT_WORDS.test(t) && !/\b(on|in place|onto)\b/.test(t)) return null;
   if (/\?$|^(why|what|how|which|can you|could you explain)\b/.test(t)) return null;
   const frames = ofKind(scene, 'frame'), motors = ofKind(scene, 'motor'), props = ofKind(scene, 'prop');

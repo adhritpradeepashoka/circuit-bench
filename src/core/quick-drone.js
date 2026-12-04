@@ -3,6 +3,7 @@
 // tidy columns and wires them exactly as the part descriptions say (the same wiring drone-wiring.js checks). Parts already on the bench are reused;
 // only what is missing is added, and wires that already exist are not doubled. Pure and DOM-free; actions go through the usual validation.
 
+import { PART_DEFS } from './parts.js';
 const T = id => `custom-${id}`;
 const WORDS = /\b(drone|quad(?:copter)?|fpv|whoop|tinywhoop|multirotor)\b/;
 const VERBS = /\b(build|make|create|set ?up|wire|wiring|circuit|add|design|need|want|give|how)\b/;
@@ -23,7 +24,7 @@ export function quickDrone(instruction, circuit = { parts: [], wires: [] }) {
   const stack = has('drone-esc').length || has('drone-fc').length ? !has('drone-aio').length : /\b(stack|[5-9] ?(?:inch|in|")|1\d ?inch|large|big|long.?range|freestyle|race|racing|capacitor|elrs|receiver|vtx)\b/.test(t) && !/\b(aio|whoop)\b/.test(t);
 
   const actions = [], id = {};
-  const bx = parts.length ? Math.round(Math.max(...parts.map(p => (p.x || 0) + 220)) / 10) * 10 + 40 : 40;
+  const bx = parts.length ? Math.round(Math.max(...parts.map(p => (p.x || 0) + Math.max(220, PART_DEFS[p.type]?.w || 0))) / 10) * 10 + 40 : 40;
   const ensure = (key, type, x, y, wantId) => {
     const found = has(type)[0];
     if (found) { id[key] = found.id; return; }
@@ -72,7 +73,7 @@ export function quickDrone(instruction, circuit = { parts: [], wires: [] }) {
  *  a 1S LiPo, and an MPU-6050 on I2C. Motor spins follow Betaflight's props-in layout (M1 CCW, M2 CW, M3 CW, M4 CCW). */
 function brushedDrone(parts) {
   if (parts.some(p => /^custom-bmotor-/.test(p.type))) return { actions: [], code: null, explanation: 'There are already coreless motors on the bench. Say "remove all" parts you do not want first, or wire the ones that are there.' };
-  const bx = parts.length ? Math.round(Math.max(...parts.map(p => (p.x || 0) + 220)) / 10) * 10 + 40 : 40;
+  const bx = parts.length ? Math.round(Math.max(...parts.map(p => (p.x || 0) + Math.max(220, PART_DEFS[p.type]?.w || 0))) / 10) * 10 + 40 : 40;
   const actions = [], add = (id, type, x, y, props) => actions.push({ op: 'add_part', id, type, x: bx + x, y, ...(props ? { props } : {}) });
   const wire = (a, pa, b, pb) => actions.push({ op: 'add_wire', from: { part: a, pin: pa }, to: { part: b, pin: pb } });
   const spin = ['ccw', 'cw', 'cw', 'ccw'], gpio = ['GPIO0', 'GPIO1', 'GPIO3', 'GPIO4'];
