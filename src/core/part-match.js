@@ -55,8 +55,19 @@ const PIN_NAME = { a: 'A', b: 'B', vcc: 'VCC', gnd: 'GND', out: 'OUT', dout: 'DO
 export function knownKind(description) { const t = norm(description); return (KIND_WORDS.find(([, re]) => re.test(t)) || [null])[0]; }
 export function guessKind(description) { const t = norm(description); return (KIND_WORDS.find(([, re]) => re.test(t)) || ['analog-sensor'])[0]; }
 
-const titleOf = d => { const t = String(d || '').replace(/\s+/g, ' ').trim().replace(/^(a|an|the)\s+/i, ''); return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 40) || 'My part'; };
-const labelOf = d => { const w = words(d); const tok = w.find(x => /\d/.test(x)) || w[0] || 'PART'; return tok.toUpperCase().slice(0, 12); };
+/** "a 3 pin hall effect sensor with VCC GND and OUT" → "Hall effect sensor": drop the article and the pin count, stop at the first "with / that / which / and has / ,", cut at a word boundary. */
+const cleanTitle = d => String(d || '').replace(/\s+/g, ' ').trim()
+  .replace(/^(?:please\s+)?(?:(?:make|create|build|draw|design|add)(?:\s+me)?\s+)?(?:a|an|the|my|one)\s+/i, '')
+  .replace(/\b\d+\s*-?\s*(?:pins?|legs?|leads?|wires?)\b\s*/gi, '')
+  .split(/\s+(?:with|that|which|having|who|whose|where|and has|and have|like|similar to|for|from|using|so|to)\b|[,;:.(]/i)[0].trim();
+const titleOf = d => {
+  const t = cleanTitle(d); if (!t) return 'My part';
+  const cap = t.charAt(0).toUpperCase() + t.slice(1);
+  if (cap.length <= 40) return cap;
+  const cut = cap.slice(0, 41), sp = cut.lastIndexOf(' ');
+  return (sp > 12 ? cut.slice(0, sp) : cut.slice(0, 40)).trim();
+};
+const labelOf = d => { const w = words(cleanTitle(d) || d); const tok = w.find(x => /\d/.test(x) && /[a-z]/.test(x)) || w.find(x => !/^\d+$/.test(x) && !/^(channels?|way|ways|pin|pins|port|ports)$/.test(x)) || 'PART'; return tok.toUpperCase().slice(0, 12); };
 
 /** A working generic part from nothing but the words: right kind, its needed pins, a tidy board. Used when no model could answer. */
 export function heuristicSpec(description) {

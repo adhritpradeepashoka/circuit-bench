@@ -63,3 +63,11 @@ test('server: brain mode asks the SMALL prompt and returns a validated part', as
   assert.equal(r.ok, true); assert.equal(r.brain, true); assert.equal(r.spec.behaviour.kind, 'analog-sensor');
   assert.ok(Math.max(...prompts) < 9000, `brain request was ${Math.max(...prompts)} chars`);
 });
+
+test('a part made from words gets a readable name and label (not "3 pin hall effect sensor with VCC GND an" / "3")', () => {
+  const s = heuristicSpec('a 3 pin hall effect sensor with VCC GND and OUT');
+  assert.equal(s.name, 'Hall effect sensor'); assert.equal(s.label, 'HALL');
+  assert.equal(heuristicSpec('make me a 4-pin ultrasonic distance sensor like the HC-SR04').name, 'Ultrasonic distance sensor');
+  assert.equal(heuristicSpec('DHT22 temperature sensor').label, 'DHT22');
+  assert.equal(heuristicSpec('an 8 channel relay board that switches mains lights').label, 'RELAY');
+});

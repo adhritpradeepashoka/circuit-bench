@@ -363,7 +363,7 @@ export function initPartCreator(editor, { createPart = defaultCreatePart } = {})
     if (!description) { status.textContent = 'Describe the part first — what it is and which pins it has.'; status.className = 'pc-ai-status bad'; return; }
     aiBusy?.abort(); aiBusy = new AbortController();
     setStoredModel(provModel.value.trim());
-    $('pcAiGo').disabled = true; status.className = 'pc-ai-status'; status.textContent = `Designing your part with ${PROVIDER_INFO[getStoredProvider()].label}…`;
+    $('pcAiGo').disabled = true; status.className = 'pc-ai-status'; status.textContent = $('pcDevice')?.checked ? 'Asking the Part Maker model on this device…' : `Designing your part with ${PROVIDER_INFO[getStoredProvider()].label}…`;          // the first line used to name Gemini even when the on-device model was about to answer
     let res;
     const refine = opts.refine ? { spec: JSON.stringify(opts.refine.spec), instruction: opts.refine.instruction } : null;
     const progress = (id, name, tried) => { status.textContent = tried ? `${tried} provider${tried > 1 ? 's' : ''} could not answer — trying ${name}…` : `Designing your part with ${name}…`; };
