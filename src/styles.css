@@ -23,8 +23,7 @@ button { cursor: pointer; }
 .topbar > * { flex-shrink: 0; }
 .topbar > .top-search { flex-shrink: 1; min-width: 70px; }
 .topbar > .top-search input { width: 100%; }
-@media (max-width: 1100px) { .brand-name { display: none; } }
-@media (max-width: 1380px) { .brand { min-width: 0; } .project-btn { max-width: 200px; } }
+@media (max-width: 1380px) { .project-btn { max-width: 200px; } }
 
 /* ── top bar ─────────────────────────────────────────── */
 .topbar { display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--ink); color: var(--ink-text); position: relative; z-index: 60; }
@@ -32,6 +31,8 @@ button { cursor: pointer; }
 .brand-mark { width: 28px; height: 28px; }
 .brand-name { font-weight: 700; font-size: 14px; letter-spacing: .01em; line-height: 1.1; }
 .brand-text { min-width: 0; }
+/* Laptops: the brand name and its reserved width go first, so the whole bar (Settings included) fits from 1400 px down. */
+@media (max-width: 1400px) { .brand-name { display: none; } .brand { min-width: 0; } }
 .project-btn { display: flex; align-items: center; gap: 7px; max-width: 240px; min-width: 0; padding: 7px 11px; border: 1px solid #3a464c; border-radius: 9px; background: #232b30; color: var(--ink-text); font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .project-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-btn:hover, .project-btn[aria-expanded="true"] { background: #2e393f; border-color: #55646b; }
@@ -1061,8 +1062,14 @@ body:not(.robot-asm) #robotParts { display: none; }
 @media (max-width: 1180px) {
   .topbar { gap: 8px; padding: 0 10px; }
   .brand { min-width: 0; }
-  .top-search { max-width: 200px; }
+  .top-search { display: none; }
+  .project-btn { max-width: 150px; }
+  .topbar > #workspacesBtn, .topbar > #communityBtn, .topbar > #feedbackBtn { padding: 6px 9px; font-size: 12.5px; }
   .run { padding: 0 13px 0 11px; }
+}
+@media (max-width: 1000px) {
+  .topbar { gap: 6px; }
+  .project-btn { max-width: 110px; }
 }
 @media (max-width: 900px) {
   .topbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
