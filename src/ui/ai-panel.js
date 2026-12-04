@@ -388,7 +388,7 @@ export function initAiPanel(editor, code, sim = null) {
 
   const approvedAi = new Set();          // requests the person agreed to send to the AI after the tiny model gave up
   async function send() {
-    const text = promptEl.value.trim();
+    const text = promptEl.value.replace(/<\/?(?:img|script|svg|iframe|style|object|embed|link|meta|body|html|div|span|input|button|form)\b[^>]*>|<\/?[abiup]>|<br\s*\/?>/gi, ' ').replace(/[ \t]{2,}/g, ' ').trim();      // pasted-in markup is noise to the assistant (the chat itself never renders it as HTML)
     if (!text) return;
     if (busy) return setStatus('Wait for the current reply first.');
     { const offer = globalThis.cbBeforeAi?.(); if (offer) try { if (await offer) refreshKeyUi(); } catch { /* the question is a convenience */ } }
