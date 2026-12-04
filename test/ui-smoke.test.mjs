@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import { PART_DEFS } from '../src/core/parts.js';
-import { pinWorld, placeFlex as placeFlexTest, allPinsWorld as allPinsWorldTest } from '../src/core/geometry.js';
+import { partBounds, pinWorld, placeFlex as placeFlexTest, allPinsWorld as allPinsWorldTest } from '../src/core/geometry.js';
 import { compileSketch } from '../src/sim/compile-client.js';
 import { DEFAULT_SKETCH, EXAMPLES } from '../src/sim/examples.js';
 import { compileLogic, createLogicState, tickLogic, logicDrive } from '../src/core/logic.js';
@@ -151,6 +151,19 @@ test('ui: selecting a wire exposes style/colour/width and endpoint handles', () 
   assert.equal(w.document.querySelectorAll('[data-handle]').length, 3);        // + bend handle
   style.value = 'curve'; style.dispatchEvent(new w.Event('change'));
   assert.equal(w.document.querySelectorAll('[data-handle="mid"]').length, 1);
+});
+
+test('ui: parts added one after another do not stack on top of each other', () => {
+  const { editor } = boot();
+  const before = new Set(editor.state.parts.map(p => p.id));
+  for (const t of ['dc-motor', 'servo', 'potentiometer', 'buzzer', 'dc-motor', 'l298n']) editor.addPart(t);
+  const added = editor.state.parts.filter(p => !before.has(p.id));
+  assert.equal(added.length, 6);
+  for (let i = 0; i < added.length; i++) for (let j = i + 1; j < added.length; j++) {
+    const a = partBounds(added[i]), b = partBounds(added[j]);
+    const overlap = a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    assert.ok(!overlap, `${added[i].type} and ${added[j].type} overlap`);
+  }
 });
 
 test('ui: rotate re-seats a component and delete cleans up wires', () => {

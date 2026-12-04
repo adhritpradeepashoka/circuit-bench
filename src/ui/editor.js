@@ -411,9 +411,8 @@ export class Editor {
   /* ── part operations ────────────────────────────────── */
   addPart(type, at = null) {
     const def = PART_DEFS[type];
-    const count = this.state.parts.filter(p => p.type === type).length;
-    const c = at || this.viewCenterWorld();
-    const off = at ? 0 : (count % 6) * 14;
+    const c = at || this.freeSpotNear(def, this.viewCenterWorld());
+    const off = 0;
     const part = { id: uid(type === 'arduino-uno' ? 'uno' : type === 'arduino-nano' ? 'nano' : type === 'arduino-mega' ? 'mega' : type === 'arduino-uno-r4' ? 'unor4' : type === 'arduino-uno-r4-wifi' ? 'unor4wifi' : type === 'arduino-uno-q' ? 'unoq' : type === 'arduino-ventuno-q' ? 'ventunoq' : type === 'raspberry-pi-pico' ? 'pico' : type === 'xiao-esp32s3' ? 'xiao' : type === 'breadboard' ? 'bb' : type.slice(0, 3)), type, rot: 0, ...(def.props || {}),
       x: Math.round((c.x - def.w / 2 + off) / GRID) * GRID, y: Math.round((c.y - def.h / 2 + off) / GRID) * GRID };
     this.state.parts.push(part);
@@ -423,6 +422,24 @@ export class Editor {
     this.sel = { kind: 'part', id: part.id };
     this.syncParts(); this.markDirty(); this.commit();
     this.status(`${def.name} added — ${this.describePlacement(part)}`);
+  }
+  /** Where a part added with the Add button goes: the middle of the view, or the nearest spot to it that does not sit on another part (every Add used to stack on the same point, so a second or third part hid the first). Parts that push into a breadboard may still land on one. */
+  freeSpotNear(def, c) {
+    const pad = 10, step = 36;
+    const boxes = this.state.parts.filter(p => PART_DEFS[p.type] && !(def.insertable && PART_DEFS[p.type].isBoard)).map(p => partBounds(p));
+    const hits = (cx, cy) => { const x0 = cx - def.w / 2 - pad, x1 = cx + def.w / 2 + pad, y0 = cy - def.h / 2 - pad, y1 = cy + def.h / 2 + pad; return boxes.some(b => x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0); };
+    if (!hits(c.x, c.y)) return c;
+    const cand = [];
+    for (let dx = -10; dx <= 10; dx++) for (let dy = -8; dy <= 8; dy++) cand.push([dx, dy, dx * dx + dy * dy * 1.4]);
+    cand.sort((a, b) => a[2] - b[2]);
+    const r = this.canvas.getBoundingClientRect();
+    for (const [dx, dy] of cand) {
+      const x = c.x + dx * step, y = c.y + dy * step;
+      const sx = x * this.view.z + this.view.x, sy = y * this.view.z + this.view.y;   // keep it on screen so it can be seen and dragged
+      if (r.width > 0 && (sx < 20 || sy < 20 || sx > r.width - 20 || sy > r.height - 20)) continue;
+      if (!hits(x, y)) return { x, y };
+    }
+    return c;
   }
   /** The extra parts a workspace starts a new project with, at the given spots (world px). */
   addStarter(list) {

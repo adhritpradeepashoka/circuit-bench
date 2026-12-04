@@ -144,3 +144,9 @@ test('TB6612: STBY must be driven high, and PWMA low stops the motor', () => {
   assert.ok(run(compile(rig('tb6612', P, up)), { 8: 'H', 9: 'L' }).motorVolts.get('mot') > 2, 'running');
   assert.ok(Math.abs(run(compile(rig('tb6612', P, [up[0], wire('v4', 'uno-1', 'GND.1', 'drv', 'PWMA')])), { 8: 'H', 9: 'L' }).motorVolts.get('mot')) < 0.01, 'PWMA low');
 });
+
+test('no built-in part name is longer than the 40 characters the validator keeps (names were being cut mid-word)', () => {
+  const long = TEMPLATES.filter(t => t.name.length > 40).map(t => `${t.id} (${t.name.length})`);
+  assert.deepEqual(long, []);
+  for (const t of TEMPLATES) assert.equal(validatePartSpec({ ...t, id: `custom-${t.id}` }).spec?.name ?? t.name, t.name, t.id);
+});
