@@ -68,3 +68,21 @@ test('clear the bench: "delete the previous circuit" removes everything but the 
   assert.equal(clearBench('add a servo to the circuit', circuit), null);
   assert.match(clearBench('clear the bench', { parts: [{ id: 'uno-1', type: 'arduino-uno' }], wires: [] }).explanation, /nothing to clear/);
 });
+
+test('a list of parts to add adds every part it names (a servo used to be dropped without a word)', () => {
+  const empty = () => ({ parts: [{ id: 'uno-1', type: 'arduino-uno', x: 0, y: 0, rot: 0 }], wires: [] });
+  for (const ask of ['add a servo and an led and a button', 'add a servo, an led and a button', 'put a servo, an led and a button on the board'.replace(' on the board', '')]) {
+    const r = quickEdit(ask, empty());
+    assert.ok(r, ask);
+    assert.deepEqual(r.actions.map(a => a.type).sort(), ['led', 'pushbutton', 'servo'], ask);
+    assert.match(r.explanation, /Servo Motor/, ask);
+  }
+  const two = quickEdit('add a servo and an led', empty());
+  assert.deepEqual(two.actions.map(a => a.type).sort(), ['led', 'servo']);
+  assert.match(two.explanation, /an LED/);
+  assert.equal(quickEdit('add two servos and a buzzer', empty()).actions.filter(a => a.type === 'servo').length, 2);
+  assert.equal(quickEdit('add a servo', empty()).actions[0].type, 'servo');
+  // anything that is not just part names is left to the circuit builder / the model
+  assert.equal(quickEdit('add a servo and make it sweep', empty()), null);
+  assert.equal(quickEdit('add a servo and wire it to pin 9', empty()), null);
+});

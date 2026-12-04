@@ -3,6 +3,7 @@
 // no GPU, no network, milliseconds. Anything it is not sure about returns null so a model can take over.
 // Pure and DOM-free; its actions go through the same validation (applyCircuitActions) as the AI's.
 import { PART_DEFS } from './parts.js';
+import { findParts } from './hookup/names.js';
 
 const NUM_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 // what people call each part (first match in a request wins, longer phrases first)
@@ -71,11 +72,47 @@ export function clearBench(instruction, circuit = { parts: [], wires: [] }) {
   return { actions: ids.map(id => ({ op: 'remove_part', id })), code: null, explanation: `Cleared the bench: removed ${ids.length} part${ids.length === 1 ? '' : 's'} and their wires. The board stays. What would you like to build instead?` };
 }
 
+
+const aOrAn = nm => (/^(?:[AEIOU]|[FHLMNRSX][A-Z0-9]*\b)/.test(nm) ? 'an' : 'a');          // an LED, an NTC sensor, a DC motor, a Servo
+const ADD_VERB = /^(please |can you |could you |just )?(add|put|place|insert|drop|get me|give me|i (?:want|need))\b/;
+/** "add a servo and an LED and a button": every part the sentence names, from the full catalog vocabulary (the short NAMES list above only knows about twenty parts, so the others used to be dropped without a word). null unless the sentence is nothing but an add verb, part names and counts. */
+function addList(t, circuit) {
+  const lead = ADD_VERB.exec(t); if (!lead) return null;
+  const { text, hits } = findParts(t.slice(lead[0].length));
+  if (!hits.length || hits.some(h => PART_DEFS[h.type]?.category === 'Boards' || !PART_DEFS[h.type])) return null;
+  let rest = text; for (const h of [...hits].sort((a, b) => b.index - a.index)) rest = rest.slice(0, h.index) + ' ' + rest.slice(h.end);
+  if (rest.replace(new RegExp(`\\b(a|an|the|and|plus|some|one|two|three|four|five|six|seven|eight|nine|ten|more|another|new|please|too|\\d+|${COLORS.join('|')})\\b|[,&+.]`, 'g'), ' ').trim() !== '') return null;
+  const per = new Map(); let prev = 0;
+  for (const h of hits) {
+    const before = text.slice(prev, h.index); prev = h.end;
+    const m = /\b(\d{1,2}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\b[^a-z0-9]*(?:[a-z]+ )?$/.exec(before.replace(/\b(red|green|blue|yellow|orange|white)\b/g, ' ').trim() + ' ') || /\b(\d{1,2}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\b/.exec(before);
+    const n = m ? Math.min(10, /^\d/.test(m[1]) ? +m[1] : NUM_WORDS[m[1]]) : 1;
+    const r = per.get(h.type) || { type: h.type, n: 0, color: null };
+    r.n = Math.min(10, r.n + n); r.color = r.color || (h.type === 'led' ? COLORS.find(c => new RegExp(`\\b${c}\\b`).test(before)) : null) || null;
+    per.set(h.type, r);
+  }
+  if (per.size < 1) return null;
+  const actions = [], said = [];
+  for (const { type, n, color } of per.values()) {
+    const id = type.replace(/[^a-z0-9]/g, '').slice(0, 6), have = idsOfType(circuit, type).length;
+    for (let i = 0; i < n; i++) actions.push({ op: 'add_part', id: `${id}${n > 1 || have ? i + 1 + have : ''}`, type, ...(color ? { props: { color } } : {}) });
+    const nm = label(type);
+    said.push(n === 1 ? `${aOrAn(nm)} ${nm}` : `${n} ${nm}s`);
+  }
+  const list = said.length < 2 ? said[0] : `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`;
+  const many = actions.length > 1;
+  return { actions, code: null, explanation: `Added ${list}. Drag ${many ? 'them' : 'it'} where you like and wire ${many ? 'them' : 'it'} up.` };
+}
 export function quickEdit(instruction, circuit = { parts: [], wires: [] }) {
   const raw = String(instruction || '').trim();
   if (!raw || raw.length > 200) return null;
   { const cleared = clearBench(raw, circuit); if (cleared) return cleared; }
   const t = raw.toLowerCase().replace(/[!?]+$/, '').replace(/\s+/g, ' ');
+  if (!/\b(why|how|what|explain|help|wrong|broken|not working|then|also)\b|[;]/.test(t)) {          // a plain list of parts to add ("a servo and an LED and a button") — the check below stops at two "and"s
+    const named = findParts(t.replace(ADD_VERB, '')).hits.length;
+    const list = named > 1 || (named === 1 && !findTypes(t).length) ? addList(t, circuit) : null;
+    if (list) return list;
+  }
   if (/\b(why|how|what|explain|help|wrong|broken|not working|doesn'?t work|and then|then|also)\b|[;]/.test(t) || (t.match(/\band\b/g) || []).length > 1) return null;   // questions and multi-step asks go to a model
 
   // ── blink pin N ──
@@ -104,7 +141,7 @@ export function quickEdit(instruction, circuit = { parts: [], wires: [] }) {
     const id = type.replace(/[^a-z0-9]/g, '').slice(0, 6);
     const actions = Array.from({ length: n }, (_, i) => ({ op: 'add_part', id: `${id}${n > 1 || idsOfType(circuit, type).length ? i + 1 + idsOfType(circuit, type).length : ''}`, type, ...(Object.keys(props).length ? { props } : {}) }));
     const extra = Object.entries(props).map(([k, v]) => `${k} ${v}`).join(', ');
-    return { actions, code: null, explanation: `Added ${n === 1 ? 'a' : n} ${label(type)}${n > 1 ? 's' : ''}${extra ? ` (${extra})` : ''}. Drag ${n > 1 ? 'them' : 'it'} where you like and wire ${n > 1 ? 'them' : 'it'} up.` };
+    return { actions, code: null, explanation: `Added ${n === 1 ? aOrAn(label(type)) : n} ${label(type)}${n > 1 ? 's' : ''}${extra ? ` (${extra})` : ''}. Drag ${n > 1 ? 'them' : 'it'} where you like and wire ${n > 1 ? 'them' : 'it'} up.` };
   }
 
   const byId = /^(?:remove|delete)\s+(?:the\s+)?([a-z0-9-]+)$/.exec(t);

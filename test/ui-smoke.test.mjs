@@ -2181,7 +2181,7 @@ test('ui: plainly worded edits are answered instantly with no key and no network
   assert.equal(doc.getElementById('aiProvider-local') && doc.getElementById('aiProvider-local').classList.contains('on'), false, 'the on-device model is never the silent default');
   const prompt = doc.getElementById('aiPrompt'); prompt.value = 'add a red LED'; doc.getElementById('aiGenerate').click(); await flush();
   assert.equal(fetched, 0);
-  assert.match(doc.getElementById('aiLog').textContent, /Added a LED/);
+  assert.match(doc.getElementById('aiLog').textContent, /Added an LED/);
   assert.match(doc.getElementById('aiStatus').textContent, /Instant assistant/);
   doc.querySelector('#aiLog .msg-apply, #aiLog [data-act="apply"], #aiLog button:last-of-type')?.click();
   prompt.value = 'make me a slime mold circuit'; doc.getElementById('aiGenerate').click(); await flush();
