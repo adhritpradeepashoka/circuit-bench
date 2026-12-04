@@ -538,6 +538,7 @@ export function initAiPanel(editor, code, sim = null) {
   }
   /** "Fix with AI" on a failed compile: mechanical slips (a missing ';') are fixed on the spot — no key, no model — and offered as a normal Apply/Discard sketch change. Anything else goes to the AI as before. */
   async function fixCompile() {
+    panes.open('ai');
     const src = code.source, fix = autofixCompile(src, code.mainDiagnostics || []);
     if (fix && !busy) {
       const v = await code.compileSource(fix.code).catch(() => null);
@@ -546,7 +547,7 @@ export function initAiPanel(editor, code, sim = null) {
         const m = { id: ++seq, role: 'assistant', text: `The compiler stopped at a missing semicolon. I added it on line ${where} — apply it and the sketch builds.`, summary: 'Proposes: a fixed sketch.', warnings: [], code: fix.code, codeLines: fix.code.split('\n').length, hasEdit: true, state: 'pending' };
         for (const o of messages) if (o.state === 'pending') { o.state = 'superseded'; proposals.delete(o.id); }
         proposals.set(m.id, { code: fix.code, circuitEdit: null, appOps: null, learn: null });
-        messages.push(m); saveChat(); render(); panes.open('ai'); return;
+        messages.push(m); saveChat(); render(); return;
       }
     }
     askAi('Fix the compile error(s) shown in the compiler output.', { send: true });
