@@ -452,7 +452,7 @@ export function initAiPanel(editor, code, sim = null) {
     }
     if (!quick && tinyOn() && !approvedNow) {          // the tiny model is the chosen AI: nothing else to hand the request to
       messages.push({ id: ++seq, role: 'user', text }); promptEl.value = ''; autosize();
-      messages.push({ id: ++seq, role: 'assistant', text: `The tiny model only does small bench edits — it can't write a sketch or build a whole project like that. To get one, switch the AI (the "Tiny model" tab or the menu at the bottom of this chat) to ${hasHostedAi() ? '"Included" (free with your account)' : 'an AI with your own free key (Settings → AI; Gemini and Groq both have free keys)'} and send it again. Or break it into steps the tiny model knows: "add an OLED display", "add a membrane keypad", "wire the OLED to the Uno".` });
+      messages.push({ id: ++seq, role: 'assistant', text: `${looksLikeQuestion(text) ? "The tiny model makes small bench edits, it doesn't answer questions. To get an answer, switch the AI" : "The tiny model only does small bench edits — it can't write a sketch or build a whole project like that. To get one, switch the AI"} (the "Tiny model" tab or the menu at the bottom of this chat) to ${hasHostedAi() ? '"Included" (free with your account)' : 'an AI with your own free key (Settings → AI; Gemini and Groq both have free keys)'} and send it again. Or break it into steps the tiny model knows: "add an OLED display", "add a membrane keypad", "wire the OLED to the Uno".` });
       saveChat(); render(); return;
     }
     if (!quick && !hasKey()) { refreshKeyUi(); openSettings(); return setStatus('Add a free API key (or choose an AI) in Settings for requests like this.'); }

@@ -323,3 +323,18 @@ test('code requests with their own behaviour, pins or questions are left to a re
   for (const q of ['write code to blink the led every 2 seconds', 'write the code for pin 9', 'how do I write code for the mpu?', 'fix the code', 'write code that beeps when the board tilts', 'write a program for a morse code flasher'])
     assert.equal(codeFor(q, bench), null, q);
 });
+
+test('"two motors" with an L298N: the second motor takes the other channel, with pins of its own', () => {
+  const r = recipeEdit('build a rover with an l298n driver and two motors', EMPTY());
+  assert.ok(r, 'a recipe answers');
+  const { applied, net } = realize(r);
+  assert.deepEqual(applied.warnings, []);
+  assert.deepEqual(net.issues.map(i => i.text), []);
+  assert.equal(r.actions.filter(a => a.op === 'add_part' && a.type === 'dc-motor').length, 2, 'two motors are added');
+  assert.equal(r.actions.filter(a => a.op === 'add_part' && a.type === 'l298n').length, 1, 'on one driver');
+  const pins = ['IN1', 'IN2', 'ENA', 'IN3', 'IN4', 'ENB'].map(p => net.uno.pins.find(q => q.net === net.netOf('l298n1', p))?.name);
+  assert.ok(pins.every(Boolean), 'every control pin goes to the Arduino: ' + pins);
+  assert.equal(new Set(pins).size, 6, 'six different Arduino pins: ' + pins);
+  assert.match(r.code, /drive2\(/, 'the sketch drives the second motor too');
+  assert.equal(recipeEdit('build a rover with an l298n driver and a motor', EMPTY())?.code.includes('drive2('), false, 'one motor stays one motor');
+});

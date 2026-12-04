@@ -117,6 +117,7 @@ function motorWithDriver(c, { n }) {
   c.join(bat, '+', drv, '12V'); c.join(bat, '-', drv, 'GND'); c.ground(drv, 'GND'); c.ground(bat, '-');
   const in1 = c.hook(drv, 'IN1', 'digital', { prefer: ['8', '7', '4', '12'], dir: 'out' }), in2 = c.hook(drv, 'IN2', 'digital', { prefer: ['7', '8', '4', '12'], exclude: [in1], dir: 'out' }), ena = c.hook(drv, 'ENA', 'pwm', { dir: 'out' });
   const v = s.uid('drive');
+  c.mem.motorDrv = { drv, pins: [in1, in2, ena] };
   s.setup(`pinMode(${in1}, OUTPUT);`); s.setup(`pinMode(${in2}, OUTPUT);`); s.setup(`pinMode(${ena}, OUTPUT);`);
   s.global(`void ${v}(int speed) {            // -255 … 255\n  digitalWrite(${in1}, speed > 0);\n  digitalWrite(${in2}, speed < 0);\n  analogWrite(${ena}, abs(speed));\n}`);
   if (f.bool) { s.sample(`${v}((${f.bool.expr}) ? 255 : 0);`); f.consumed = true; }
@@ -129,7 +130,23 @@ function motorWithDriver(c, { n }) {
   s.title ||= `DC motor through an L298N (IN1 pin ${in1}, IN2 pin ${in2}, ENA pin ${ena}): ${f.bool || f.level ? 'follows ' + (f.bool || f.level).label : 'ramps up, stops, reverses'}`;
   c.say(`${mot.isNew ? 'Added a' : 'Used the'} DC motor with an L298N driver and a 9 V battery (IN1 pin ${in1}, IN2 pin ${in2}, ENA pin ${ena}); the battery − is joined to the Arduino GND.`);
 }
+/** "two motors": the L298N is a dual driver, so the second motor goes on its other channel (OUT3 / OUT4, IN3, IN4, ENB) and follows the same signal as the first. */
+function secondMotor(c, { drv, pins }) {
+  const s = c.sketch, f = c.signals;
+  const mot = c.part('dc-motor', { fresh: true });
+  c.join(mot, '1', drv, 'OUT3'); c.join(mot, '2', drv, 'OUT4');
+  const in3 = c.hook(drv, 'IN3', 'digital', { prefer: ['4', '12', '2', '3'], exclude: pins, dir: 'out' }), in4 = c.hook(drv, 'IN4', 'digital', { prefer: ['12', '4', '2', '3'], exclude: [...pins, in3], dir: 'out' }), enb = c.hook(drv, 'ENB', 'pwm', { exclude: pins, dir: 'out' });
+  const v = s.uid('drive');
+  s.setup(`pinMode(${in3}, OUTPUT);`); s.setup(`pinMode(${in4}, OUTPUT);`); s.setup(`pinMode(${enb}, OUTPUT);`);
+  s.global(`void ${v}(int speed) {            // second motor, -255 … 255\n  digitalWrite(${in3}, speed > 0);\n  digitalWrite(${in4}, speed < 0);\n  analogWrite(${enb}, abs(speed));\n}`);
+  if (f.bool) s.sample(`${v}((${f.bool.expr}) ? 255 : 0);`);
+  else if (f.level) s.sample(`${v}(map(${f.level.expr}, 0, 1023, -255, 255));`);
+  else s.tick(600, ['static int j = 0;', `${v}(SPEEDS[j]);`, 'j = (j + 1) % 12;']);
+  c.wiring('Second motor: OUT3 / OUT4 → the motor; its pins are IN3, IN4 and ENB');
+  c.say(`Added a second DC motor on the L298N's other channel (OUT3 / OUT4; IN3 pin ${in3}, IN4 pin ${in4}, ENB pin ${enb}). Both motors do the same thing.`);
+}
 const motorDriven = phase(ACTUATOR)((c, ctx) => {
+  if (ctx.n > 0 && c.mem.motorDrv && !c.mem.motor2) { c.mem.motor2 = true; secondMotor(c, c.mem.motorDrv); return; }
   // asking for the motor or the driver gives the whole circuit; ask once even if both were named
   if (c.mem.motor) return; c.mem.motor = true; motorWithDriver(c, ctx);
 });
