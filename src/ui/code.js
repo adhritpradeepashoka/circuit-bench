@@ -394,6 +394,8 @@ export function initCode({ compile = defaultCompile, editor = createTextEditor()
   return {
     /** Content of the main sketch (kept for the single-file case). */
     get source() { return fileByName(mainName()).content; },
+    /** Errors/warnings from the last compile that belong to the main sketch (what a one-file autofix may act on). */
+    get mainDiagnostics() { return diagnostics.filter(d => d.file === mainName()).map(d => ({ ...d })); },
     set source(v) { fileByName(mainName()).content = v; mountProject(); changed(); },
     get files() { return files.map(f => ({ ...f })); },
     /** What goes into a project file: `sketch` (main file, for older readers) + all `files`. */
