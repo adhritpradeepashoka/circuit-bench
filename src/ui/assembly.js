@@ -7,6 +7,7 @@ import { featureEdges, circleNear, slotNear, findHoles } from '../core/hole-find
 import { Assembly, worldFrame, mateTransform, turn, bomCsv } from '../core/assembly-scene.js';
 import { explainJoin, findProblems, attachmentOf } from '../core/assembly-check.js'
 import { fasteningOf } from '../core/fastening.js';
+import { roverCheck } from '../core/rover-check.js';
 import { planFromCircuit, linkReport, circuitRoles, bodyForPart, partForBody } from '../core/circuit-bodies.js';
 import { quickAssembly } from '../core/quick-assembly.js';
 import { makeDronePart, parseDroneId, DRONE_PRESETS, PLANE_PRESETS, DRONE_ID_HELP, MOTOR_SIZE_LIST, motorId, defaultBore } from '../core/drone-parts.js';
@@ -445,7 +446,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   // the circuit ↔ frame link: put the circuit's battery, board, motors and camera on the frame as 3D parts, and say what is still missing either way
   const circuitParts = () => editor.state?.parts || [];
   const circuitHasBodies = () => { const r = circuitRoles(circuitParts()); return !!(r.motor.length || r.battery.length || r.aio.length || r.fc.length || r.esc.length || r.camera.length); };
-  const sceneFacts = () => ({ instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || null, frames: i.part.frames.map(f => f.id), wheelbase: i.part.drone?.wheelbase })), mates: asm.mates.map(m => ({ a: m.a, b: m.b })) });
+  const sceneFacts = () => ({ instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || i.part.kit?.kind || null, frames: i.part.frames.map(f => f.id), wheelbase: i.part.drone?.wheelbase })), mates: asm.mates.map(m => ({ a: m.a, b: m.b })) });
   const fromCircuitBtn = mkBtn('Put my circuit on the frame', 'Adds a 3D part for each drone part in your circuit (battery, flight controller, ESC, motors, camera) and fastens it to a frame, so the circuit and the robot are the same thing.', async () => {
     const plan = planFromCircuit(circuitParts(), sceneFacts());
     if (!plan) return bsay('Your circuit has no battery, motors, flight controller, ESC or camera yet. Add them in the Build step first.', true);
@@ -586,7 +587,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
       bar.append(sw, ch); cards.append(bar);
     }
     let list = everyPart().filter(p => !q || `${p.name} ${p.category || ''} ${p.id}`.toLowerCase().includes(q));
-    if (want) { const at = p => { const i = want.indexOf(p.id); return i < 0 ? (p.generated ? 999 : -1) : i; }; list = list.filter(p => at(p) !== 999).sort((a, b) => at(a) - at(b)); const seen = [...new Set(list.map(p => p.category))]; list.sort((a, b) => seen.indexOf(a.category) - seen.indexOf(b.category)); }      // (the person's own saved parts stay at the top)
+    if (want) { const at = p => { const i = want.indexOf(p.id); return i < 0 ? (p.generated ? 999 : 500) : i; };      // this robot's own parts first, then the student's saved and built-in parts (they used to jump to the top) list = list.filter(p => at(p) !== 999).sort((a, b) => at(a) - at(b)); const seen = [...new Set(list.map(p => p.category))]; list.sort((a, b) => seen.indexOf(a.category) - seen.indexOf(b.category)); }      // (the person's own saved parts stay at the top)
     for (const p of list) {
       if (p.category !== group) { group = p.category; cards.append(el('div', { className: 'group-title asm-group', textContent: group || 'Parts' })); }
       const img = thumbs.get(p.id) ? el('img', { src: thumbs.get(p.id), alt: '', draggable: false }) : el('div', { className: 'asm-thumb-empty' });
@@ -943,9 +944,15 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
   bomBtn.addEventListener('click', () => { const a = el('a', { href: URL.createObjectURL(new Blob([bomCsv(asm)], { type: 'text/csv' })), download: 'parts-list.csv' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); bsay?.('Saved parts-list.csv'); });
   /** A drone in the scene: what it weighs, whether it lifts, how long it hovers (typical values; see core/drone.js). */
+  /** The car check: weight, speed, pull, power and a third point to rest on, from the gear motors, wheels, caster and holder in the scene. */
+  function renderRover() {
+    const rc = roverCheck(asm); droneEl.hidden = !rc; if (!rc) return; droneEl.replaceChildren(el('h4', { textContent: 'Car check' }));
+    for (const l of rc.lines) droneEl.append(el('div', { className: `asm-note ${l.level === 'ok' ? '' : l.level}`, textContent: l.text }));
+    droneEl.append(el('div', { className: 'asm-note', textContent: 'Estimates from typical motor and wheel numbers. Open the Test tab to drive it.' }));
+  }
   function renderDrone() {
     const ds = asm.instances.filter(i => i.part.drone), of = k => ds.filter(i => i.part.drone.kind === k), motors = of('motor'), props = of('prop'), bats = of('battery');
-    droneEl.hidden = !motors.length; if (!motors.length) return; droneEl.replaceChildren();
+    if (!motors.length) return renderRover(); droneEl.hidden = false; droneEl.replaceChildren();
     const line = (t, cls = '') => droneEl.append(el('div', { className: `asm-note ${cls}`, textContent: t })); droneEl.append(el('h4', { textContent: 'Drone check' }));
     const withProp = motors.filter(m => asm.matesOf(m.id).some(x => props.some(p => p.id === (x.a.inst === m.id ? x.b.inst : x.a.inst)))).length;
     if (!props.length) return line('Put a prop on each motor (join the prop’s bore-bottom to the motor’s shaft) to see thrust.');
@@ -1173,7 +1180,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     async snapshot() {
       
       return {
-        instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || null, frames: i.part.frames.map(f => f.id), wheelbase: i.part.drone?.wheelbase })),
+        instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || i.part.kit?.kind || null, frames: i.part.frames.map(f => f.id), wheelbase: i.part.drone?.wheelbase })),
         mates: asm.mates.map(m => ({ a: { inst: m.a.inst, frame: m.a.frame }, b: { inst: m.b.inst, frame: m.b.frame } })),
         catalog: everyPart().map(p => ({ id: p.id, name: p.name, category: p.category })),
       };

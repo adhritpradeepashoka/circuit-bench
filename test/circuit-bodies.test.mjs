@@ -72,3 +72,22 @@ test('a circuit part and its 3D body are found from each other', async () => {
   assert.equal(bodyForPart(parts, scene, 'r'), null, 'a receiver has no body yet'); assert.equal(bodyForPart(parts, scene, 'x'), null); assert.equal(bodyForPart(parts, scene, 'nope'), null);
   assert.equal(partForBody(parts, scene, 'mb#3'), 'm2'); assert.equal(partForBody(parts, scene, 'bt#5'), 'b'); assert.equal(partForBody(parts, scene, 'p#4'), null); assert.equal(partForBody(parts, scene, 'f#1'), null);
 });
+
+test('a car circuit becomes a joined car: plate, two gear motors with wheels, a caster and a battery holder', async () => {
+  const { makeKitPart } = await import('../src/core/robot-kit.js');
+  const gen = id => { const raw = makeDronePart(id) || makeKitPart(id), v = raw && validateRobotPart(raw); return v?.ok ? { ...v.part, drone: raw.drone, kit: raw.kit } : null; };
+  const facts = asm => ({ instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || i.part.kit?.kind || null, frames: i.part.frames.map(f => f.id) })), mates: asm.mates.map(m => ({ a: m.a, b: m.b })) });
+  const parts = [{ id: 'a', type: 'arduino-uno' }, { id: 'd', type: 'tb6612' }, { id: 'm1', type: 'dc-motor' }, { id: 'm2', type: 'dc-motor' }, { id: 'b', type: 'battery' }, { id: 'u', type: 'hc-sr04' }];
+  const asm = new Assembly(), plan = planFromCircuit(parts, facts(asm));
+  assert.ok(plan, 'a car circuit has a plan'); assert.match(plan.explanation, /car/);
+  const out = await runAssemblyOps(asm, plan.actions, { anchorId: null, partById: gen, addPart: async p => asm.add(p) });
+  assert.deepEqual(out.warnings || [], [], 'no op failed');
+  const kinds = k => asm.instances.filter(i => i.part.kit?.kind === k).length;
+  assert.equal(kinds('plate'), 1); assert.equal(kinds('gearmotor'), 2); assert.equal(kinds('wheel'), 2); assert.equal(kinds('caster'), 1); assert.equal(kinds('holder'), 1);
+  const loose = findProblems(asm, { anchorId: asm.instances.find(i => i.part.kit?.kind === 'plate').id }).filter(p => /loose|not joined/i.test(p.text || ''));
+  assert.deepEqual(loose, [], 'every part is joined to the plate');
+  for (const i of asm.instances.filter(i => i.part.kit?.kind === 'gearmotor')) assert.ok(asm.matesOf(i.id).filter(m => asm.get(m.a.inst === i.id ? m.b.inst : m.a.inst).part.kit?.kind === 'plate').length >= 2, 'a motor is held by both mount holes, so it is rigid');
+  const again = planFromCircuit(parts, facts(asm)); assert.deepEqual(again.actions, [], 'planning again adds nothing');
+  const rows = linkReport(parts, facts(asm)); assert.ok(rows.find(r => r.role === 'wheelmotor' && r.state === 'on')); assert.ok(rows.find(r => r.role === 'cell' && r.state === 'on'));
+  assert.equal(planFromCircuit([{ id: 'b', type: 'battery' }, { id: 'l', type: 'led' }], facts(new Assembly())), null, 'a plain battery alone is not a car');
+});

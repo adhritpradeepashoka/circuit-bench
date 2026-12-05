@@ -118,7 +118,17 @@ export function makeKitPart(id) {
     // the mounting holes of the common servos, in the middle of the plate. On a plate with feet there is an opening there for the servo's body to hang through (as on a real arm base)
     const servoHoles = [['sv-sg90', 13.8], ['sv-mg996r', 24.75]].filter(([, y]) => d.l > 2 * y + 12).flatMap(([n, y]) => [[`${n}-1-top`, y], [`${n}-2-top`, -y]].map(([id, yy]) => hole(id, [0, yy, f + t], UP, 2.4)));
     const opening = f && d.l > 40 ? [13, 24] : null;
-    return { ...base, category: 'Structure', name: `Base plate ${d.w}×${d.l} mm${f ? ` on ${f} mm feet` : ''}`, mass: { grams: r2(d.w * d.l * t * 0.0012 + (f ? 4 * f * 0.1 : 0)), source: 'estimated' }, dims: { size: [d.w, d.l, f + t], source: 'estimated' }, kit: { ...d, t, hd, pitch, nx, ny, servoHoles: servoHoles.map(q => q.pos.slice(0, 2)), opening }, frames: [...frames, ...servoHoles] };
+    // a car's mounting holes: each gear motor's two mount holes on the left and right edge (the motor's own offset is worked out so the holes meet), a ball caster at the back, and a battery holder under the plate
+    const rover = [];
+    if (!f && d.w >= 90 && d.l >= 70) {
+      for (const [key, g] of Object.entries(GEARMOTORS)) {
+        const xo = -g.L / 2 + g.gearbox / 2, sp = g.mountSpacing / 2, y0 = d.l / 2 - g.W / 2, gd = clear(g.mountScrew);
+        for (const [side, sy] of [['l', -1], ['r', 1]]) [[1, xo - sp], [2, xo + sp]].forEach(([k, x]) => rover.push(hole(`gm-${key}-${side}-${k}-top`, [x, sy * y0, f + t], UP, gd)));
+      }
+      const cx = d.w / 2 - 19; [-12, 12].forEach((dx, k) => rover.push(hole(`caster-${k + 1}-bottom`, [cx + dx, 0, f], DOWN, hd)));
+      for (const [cells, L] of [[2, 58], [4, 63]]) { const hx = -d.w / 2 + L / 2 + 4; [-1, 1].forEach((sg, k) => rover.push(hole(`hold-${cells}aa-${k + 1}-bottom`, [hx + sg * (L / 2 - 8), 0, f], DOWN, hd))); }
+    }
+    return { ...base, category: 'Structure', name: `Base plate ${d.w}×${d.l} mm${f ? ` on ${f} mm feet` : ''}`, mass: { grams: r2(d.w * d.l * t * 0.0012 + (f ? 4 * f * 0.1 : 0)), source: 'estimated' }, dims: { size: [d.w, d.l, f + t], source: 'estimated' }, kit: { ...d, t, hd, pitch, nx, ny, servoHoles: servoHoles.map(q => q.pos.slice(0, 2)), opening }, frames: [...frames, ...servoHoles, ...rover] };
   }
   if (d.kind === 'bracket') {                                                                         // an L-bracket: a foot that bolts to a servo horn, and an upright a second servo screws onto, so the two shafts are at right angles
     const sv = SERVOS[d.key], t = 3, hd = clear(sv.horn), hd2 = 2.4, wb = Math.max(24, sv.W + 12), zc = t + sv.earHole / 2 + 4, hUp = Math.round((zc + sv.earHole / 2 + 5) * 10) / 10, Lf = Math.round(Math.max(40, sv.earZ + 26)), xUp = Lf / 2, xh = -Lf / 2 + 8, open = [sv.W + 2, sv.L + 1.5];

@@ -17,7 +17,7 @@ export const isScrew = id => !!FASTENER[id]?.screw;
 /** What a mate is fastened with unless the student chose something else. */
 export const defaultFastener = ({ shaft = false } = {}) => (shaft ? 'press' : 'screw');
 
-const ROLE = { motor: 'motor', battery: 'battery', board: 'electronics', fcwing: 'electronics', rx: 'electronics', camera: 'camera', prop: 'prop', standoff: 'frame part', frame: 'frame part', edf: 'motor', antenna: 'light part' };
+const ROLE = { motor: 'motor', battery: 'battery', board: 'electronics', fcwing: 'electronics', rx: 'electronics', camera: 'camera', prop: 'prop', standoff: 'frame part', frame: 'frame part', edf: 'motor', antenna: 'light part', gearmotor: 'motor', holder: 'battery', wheel: 'prop', caster: 'frame part', plate: 'frame part' };
 /** Part kind (the drone part kind, or a kit kind such as 'servo') → the role the verdict talks about. */
 export const roleOf = kind => ROLE[kind] || (kind === 'servo' ? 'motor' : 'part');
 
@@ -29,7 +29,7 @@ const G = g => `${Math.round(g)} g`;
 export function fastenVerdict({ fastener = 'screw', role = 'part', grams = 10, shaft = false }) {
   const f = FASTENER[fastener]; if (!f) return { level: 'warn', text: 'Pick how this part is held.' };
   const heavy = grams > 60, mid = grams > 25;
-  if (shaft) return fastener === 'press' ? { level: 'ok', text: 'A prop sits on its motor shaft with a press fit. That is how it is done.' } : { level: 'bad', text: `A prop on a motor shaft is a press fit (with a nut). ${f.label} will not hold it.` };
+  if (shaft) return fastener === 'press' ? { level: 'ok', text: 'A wheel or prop sits on its motor shaft with a press fit. That is how it is done.' } : { level: 'bad', text: `A wheel or prop on a motor shaft is a press fit (with a nut or a set screw). ${f.label} will not hold it.` };
   if (fastener === 'press') return { level: 'bad', text: 'A press fit only works on a shaft. Pick screws, a strap or tape for this part.' };
   if (fastener === 'rest') return role === 'frame part' ? { level: 'warn', text: 'It is just resting. Fine on the bench, but it will shift as soon as the robot moves.' } : { level: 'bad', text: `Nothing holds it: a ${G(grams)} part just resting will slide off the first time the robot moves or tips.` };
   if (f.screw) return role === 'battery' ? { level: 'warn', text: 'A LiPo pack is not drilled or screwed: use a strap so the cells are never pierced.' } : { level: 'ok', text: `${f.label}: the strongest way, and the right one for a ${role}.` };
@@ -71,7 +71,7 @@ export function fasteningOf(asm, instId) {
   const by = new Map(); for (const m of mates) { const o = m.a.inst === instId ? m.b.inst : m.a.inst; by.set(o, [...(by.get(o) || []), m]); }
   const [other, ms] = [...by].sort((x, y) => y[1].length - x[1].length)[0], first = fastenerOfMate(asm, ms[0]);
   const kind = me.part.drone?.kind || me.part.kit?.kind, grams = me.part.mass?.grams || 10;
-  if (kind === 'frame') return null;                                                    // the frame is the base everything else is fastened TO, so it has no fastening of its own to judge
+  if (kind === 'frame' || kind === 'plate') return null;                                                    // the frame is the base everything else is fastened TO, so it has no fastening of its own to judge
   const v = fastenVerdict({ fastener: first.id, role: roleOf(kind), grams, shaft: first.shaft });
   return { fastener: first.id, label: FASTENER[first.id]?.label || first.id, shaft: first.shaft, with: other, mates: ms, ...v, choices: first.shaft ? FASTENERS.filter(f => ['press', 'rest'].includes(f.id)) : FASTENERS.filter(f => f.id !== 'press') };
 }

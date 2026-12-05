@@ -12,15 +12,17 @@ const TIPS = ['fr', 'fl', 'bl', 'br'];
 const ROLE_OF = type => {
   const t = String(type || '').replace(/^custom-/, '');
   if (/^drone-motor(-(fr|fl|bl|br))?$/.test(t) || /^bmotor-(cw|ccw)$/.test(t)) return 'motor';
+  if (t === 'dc-motor') return 'wheelmotor'; if (t === 'battery') return 'cell';                   // a car: its motors turn wheels, and the plain battery sits in a holder
   return { 'drone-battery': 'battery', 'drone-aio': 'aio', 'drone-fc': 'fc', 'drone-esc': 'esc', 'drone-camera': 'camera', 'drone-rx': 'rx', 'drone-vtx': 'vtx', 'drone-cap': 'cap' }[t] || null;
 };
-const NAMES = { motor: 'Motor', battery: 'Battery', aio: 'AIO board', fc: 'Flight controller', esc: '4-in-1 ESC', camera: 'FPV camera', rx: 'Receiver', vtx: 'Video transmitter', cap: 'Battery capacitor' };
+const NAMES = { wheelmotor: 'Wheel motor', cell: 'Battery holder', motor: 'Motor', battery: 'Battery', aio: 'AIO board', fc: 'Flight controller', esc: '4-in-1 ESC', camera: 'FPV camera', rx: 'Receiver', vtx: 'Video transmitter', cap: 'Battery capacitor' };
 /** The roles that have a body on the frame today. A receiver, a video transmitter and a capacitor have no mounting holes on the frame yet, so they are listed as "not placed", never guessed. */
-const PLACED = ['motor', 'battery', 'aio', 'fc', 'esc', 'camera'];
+const PLACED = ['wheelmotor', 'cell', 'motor', 'battery', 'aio', 'fc', 'esc', 'camera'];
 
 export function circuitRoles(parts) {
-  const out = { motor: [], battery: [], aio: [], fc: [], esc: [], camera: [], rx: [], vtx: [], cap: [] };
+  const out = { wheelmotor: [], cell: [], motor: [], battery: [], aio: [], fc: [], esc: [], camera: [], rx: [], vtx: [], cap: [] };
   for (const p of parts || []) { const r = ROLE_OF(p.type); if (r) out[r].push(p); }
+  if (!out.wheelmotor.length) out.cell = [];                                         // a plain battery only means a holder on a car; on a drone it is just a supply
   return out;
 }
 
@@ -36,16 +38,17 @@ const joined = (scene, inst, hole) => (scene.mates || []).some(m => (m.a.inst ==
 
 /** What is already in the 3D scene, by role. */
 export function sceneRoles(scene) {
-  const out = { frame: [], motor: [], prop: [], battery: [], aio: [], fc: [], esc: [], camera: [], other: [] };
+  const out = { frame: [], plate: [], wheelmotor: [], cell: [], wheel: [], caster: [], motor: [], prop: [], battery: [], aio: [], fc: [], esc: [], camera: [], other: [] };
   for (const i of scene?.instances || []) {
     if (i.kind === 'board') out[boardKind(i.part) || 'other'].push(i);
-    else (out[i.kind] || out.other).push(i);
+    else { const k = { gearmotor: 'wheelmotor', holder: 'cell' }[i.kind] || i.kind; (out[k] || out.other).push(i); }
   }
   return out;
 }
 
 export function planFromCircuit(parts, scene) {
   const c = circuitRoles(parts), s = sceneRoles(scene), board = c.aio.length || c.fc.length || c.esc.length;
+  if (c.wheelmotor.length && !c.motor.length && !board && !c.camera.length && !c.battery.length) return planRover(c, s, scene);
   if (!c.motor.length && !c.battery.length && !board && !c.camera.length) return null;
   const actions = [], taken = [], made = [], left = [], sc = scene || { instances: [], mates: [] };
   // the frame: keep the one that is there, or choose by the kind of drone the circuit describes (an AIO board = a whoop, a stack = a 5-inch)
@@ -99,8 +102,8 @@ export function planFromCircuit(parts, scene) {
 /** One row per thing, for the "Circuit ↔ frame" list: is it on the frame, still only in the circuit, or on the frame but not in the circuit? */
 export function linkReport(parts, scene) {
   const c = circuitRoles(parts), s = sceneRoles(scene), rows = [];
-  const have = r => (r === 'camera' ? s.camera : r === 'motor' ? s.motor : r === 'battery' ? s.battery : s[r] || []);
-  for (const r of ['motor', 'battery', 'aio', 'esc', 'fc', 'camera', 'rx', 'vtx', 'cap']) {
+  const have = r => s[r] || [];
+  for (const r of ['wheelmotor', 'cell', 'motor', 'battery', 'aio', 'esc', 'fc', 'camera', 'rx', 'vtx', 'cap']) {
     const inCircuit = c[r].length, onFrame = PLACED.includes(r) ? have(r).length : 0, nm = NAMES[r];
     if (!inCircuit && !onFrame) continue;
     if (inCircuit && !PLACED.includes(r)) rows.push({ role: r, name: nm, state: 'none', text: `${nm}${inCircuit > 1 ? ` (${inCircuit})` : ''}: in the circuit; there is no 3D part for it yet.` });
@@ -126,4 +129,29 @@ export function partForBody(parts, scene, instId) {
   const s = sceneRoles(scene);
   for (const role of PLACED) { const idx = (s[role] || []).findIndex(i => i.id === instId); if (idx >= 0) return circuitRoles(parts)[role][idx]?.id || null; }
   return null;
+}
+
+/** A car: a base plate, a gear motor on each side with a wheel on its shaft, a ball caster at the back and a battery holder under the plate. */
+function planRover(c, s, scene) {
+  const sc = scene || { instances: [], mates: [] }, actions = [], taken = [], made = [], left = [];
+  const motorPart = s.wheelmotor[0]?.part || 'gearmotor-tt', key = /^gearmotor-(\w+)$/.exec(motorPart)?.[1] || 'tt';
+  const plate = s.plate[0], platePart = plate ? plate.part : key === 'n20' ? 'plate-100x80' : 'plate-150x100';
+  const pid = plate ? plate.id : nextId(sc, 'plate', taken); if (!plate) { taken.push(pid); actions.push({ op: 'add_part', id: pid, part: platePart }); made.push('a base plate'); }
+  const sides = ['l', 'r'].filter(sd => !joined(sc, pid, `gm-${key}-${sd}-1-top`) && (!plate || plate.frames.includes(`gm-${key}-${sd}-1-top`)));
+  const want = Math.min(2, c.wheelmotor.length) - s.wheelmotor.length, motors = [];
+  for (let k = 0; k < Math.min(want, sides.length); k++) {
+    const sd = sides[k], mid = nextId(sc, 'motor', taken); taken.push(mid); motors.push({ id: mid, sd });
+    actions.push({ op: 'add_part', id: mid, part: motorPart }, { op: 'join', a: { id: pid, hole: `gm-${key}-${sd}-1-top` }, b: { id: mid, hole: 'mount-1-bottom' } });
+  }
+  if (motors.length) made.push(`${motors.length} gear motor${motors.length > 1 ? 's' : ''}`);
+  if (c.wheelmotor.length > 2) left.push(`${c.wheelmotor.length - 2} more wheel motor${c.wheelmotor.length > 3 ? 's' : ''} (a base plate carries two)`);
+  const sideOf = id => motors.find(m => m.id === id)?.sd || (s.wheelmotor.find(m => m.id === id) && (joined(sc, pid, `gm-${key}-l-1-top`) ? 'l' : 'r'));
+  const bare = [...s.wheelmotor.filter(m => !joined(sc, m.id, 'shaft-left') && !joined(sc, m.id, 'shaft-right')).map(m => ({ id: m.id, sd: sideOf(m.id) })), ...motors];
+  const wheelPart = s.wheel[0]?.part || (key === 'n20' ? 'wheel-43' : 'wheel-65');
+  for (const m of bare) { const wid = nextId(sc, 'wheel', taken); taken.push(wid); actions.push({ op: 'add_part', id: wid, part: wheelPart }, { op: 'join', a: { id: m.id, hole: m.sd === 'r' ? 'shaft-right' : 'shaft-left' }, b: { id: wid, hole: 'bore-in' } }); }
+  if (bare.length) made.push(`${bare.length} wheel${bare.length > 1 ? 's' : ''}`);
+  if (!s.caster.length && (plate ? plate.frames.includes('caster-1-bottom') : true)) { const k = nextId(sc, 'caster', taken); taken.push(k); actions.push({ op: 'add_part', id: k, part: 'caster-ball' }, { op: 'join', a: { id: pid, hole: 'caster-1-bottom' }, b: { id: k, hole: 'mount-1-top' } }); made.push('a ball caster'); }
+  if (c.cell.length && !s.cell.length) { const cells = key === 'n20' ? 2 : 4, h = nextId(sc, 'holder', taken); taken.push(h); actions.push({ op: 'add_part', id: h, part: `holder-${cells}aa` }, { op: 'join', a: { id: pid, hole: `hold-${cells}aa-1-bottom` }, b: { id: h, hole: 'mount-1-top' } }); made.push(`a ${cells}×AA battery holder`); }
+  if (!actions.length) return { actions: [], explanation: 'Everything in the circuit that goes on a car is already on it.', made: [], left };
+  return { actions, made, left, explanation: `Putting your circuit on a car: ${made.join(', ')}.${left.length ? ` Left off: ${left.join(', ')}.` : ''} The motor driver and the board have no 3D part yet.` };
 }
