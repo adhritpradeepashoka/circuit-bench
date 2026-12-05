@@ -7,7 +7,7 @@ import { featureEdges, circleNear, slotNear, findHoles } from '../core/hole-find
 import { Assembly, worldFrame, mateTransform, turn, bomCsv } from '../core/assembly-scene.js';
 import { explainJoin, findProblems, attachmentOf } from '../core/assembly-check.js'
 import { fasteningOf } from '../core/fastening.js';
-import { planFromCircuit, linkReport, circuitRoles } from '../core/circuit-bodies.js';
+import { planFromCircuit, linkReport, circuitRoles, bodyForPart, partForBody } from '../core/circuit-bodies.js';
 import { quickAssembly } from '../core/quick-assembly.js';
 import { makeDronePart, parseDroneId, DRONE_PRESETS, PLANE_PRESETS, DRONE_ID_HELP, MOTOR_SIZE_LIST, motorId, defaultBore } from '../core/drone-parts.js';
 import { MOTOR_SIZES, STACKS, makeMotor, makeProp, makeBattery, analyseQuad } from '../core/drone.js';
@@ -461,6 +461,16 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
   toolbarEl.prepend(fromCircuitBtn, el('span', { className: 'asm-tsep' }));
   editor.on?.('change', () => { renderLink(); paintEmpty(); });
+  // pick a part in the circuit and its body lights up here; pick a body here and its part is picked in the circuit (the two views of one robot)
+  let linking = false;
+  editor.on?.('select', sel => {
+    if (linking || !sel || sel.kind !== 'part') return; const id = bodyForPart(circuitParts(), sceneFacts(), sel.id); if (!id || id === selected) return;
+    linking = true; try { select(id); } finally { linking = false; }
+  });
+  const pickInCircuit = instId => {
+    if (linking || !instId) return; const pid = partForBody(circuitParts(), sceneFacts(), instId); if (!pid || (editor.sel?.kind === 'part' && editor.sel.id === pid)) return;
+    linking = true; try { editor.select({ kind: 'part', id: pid }); } finally { linking = false; }
+  };
   // the 3D parts list lives in the same right-hand Parts panel as the electronics list (it shows only in Assembly and Test)
   const robotDock = el('div', { id: 'robotParts', role: 'region', ariaLabel: '3D parts' }), dockSearch = el('input', { type: 'search', placeholder: 'Search 3D parts', ariaLabel: 'Search 3D parts', className: 'asm-dock-search', id: 'robotPartsSearch', autocomplete: 'off' });
   robotDock.append(dockSearch, cards); document.getElementById('partsPanel')?.append(robotDock);
@@ -691,7 +701,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
   function removeInst(id) { keep(); const i = asm.get(id); if (i) three?.sceneRoot.remove(i.obj); asm.remove(id); if (selected === id) selected = null; applyScene(); }
   function clearAll() { if (!asm.instances.length) return; keep(); for (const i of asm.instances) three?.sceneRoot.remove(i.obj); asm.instances = []; asm.mates = []; selected = null; applyScene(); }
-  const select = id => { selected = id; if (id) group.clear(); render(); paintGroup(); };
+  const select = id => { selected = id; if (id) group.clear(); render(); paintGroup(); pickInCircuit(id); };
   // — many parts at once: Select all, a box dragged round them (Shift + drag, or the Box select button), Shift + click to add one; then move them together or turn them about their middle
   const groupInsts = () => [...group].map(id => asm.get(id)).filter(Boolean);
   const groupCentre = () => { const cs = groupInsts().map(centreOf); return cs.length ? [0, 1, 2].map(k => cs.reduce((a, c) => a + c[k], 0) / cs.length) : [0, 0, 0]; };

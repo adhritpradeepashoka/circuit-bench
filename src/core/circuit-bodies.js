@@ -110,3 +110,20 @@ export function linkReport(parts, scene) {
   }
   return rows;
 }
+
+/**
+ * Which 3D body is the same thing as a circuit part: the 1st motor in the circuit is the 1st motor on the frame, and so on for each role.
+ * The two lists are in the order the parts were added, which is the order "Put my circuit on the frame" makes them, so they line up.
+ * Returns the instance id, or null when that part has no body (a receiver, a capacitor, or a part not on the frame yet).
+ */
+export function bodyForPart(parts, scene, partId) {
+  const p = (parts || []).find(x => x.id === partId), role = p && ROLE_OF(p.type); if (!role || !PLACED.includes(role)) return null;
+  const idx = circuitRoles(parts)[role].findIndex(x => x.id === partId);
+  return sceneRoles(scene)[role]?.[idx]?.id || null;
+}
+/** The other way: which circuit part a 3D body stands for, or null (a frame, a prop, a standoff, or a body with no part in the circuit). */
+export function partForBody(parts, scene, instId) {
+  const s = sceneRoles(scene);
+  for (const role of PLACED) { const idx = (s[role] || []).findIndex(i => i.id === instId); if (idx >= 0) return circuitRoles(parts)[role][idx]?.id || null; }
+  return null;
+}

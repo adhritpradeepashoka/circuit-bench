@@ -63,3 +63,12 @@ test('a prop on a motor shaft is a press fit: not a bad joint, and not counted a
   const bom = asm.bom(), props = asm.instances.filter(i => i.part.drone?.kind === 'prop').length;
   assert.ok(props >= 1); assert.ok(!bom.screws.some(s => s.count >= asm.mates.length), 'press fits are not screws');
 });
+
+test('a circuit part and its 3D body are found from each other', async () => {
+  const { bodyForPart, partForBody } = await import('../src/core/circuit-bodies.js');
+  const parts = [{ id: 'm1', type: 'custom-drone-motor-fr' }, { id: 'm2', type: 'custom-drone-motor-fl' }, { id: 'b', type: 'custom-drone-battery' }, { id: 'r', type: 'custom-drone-rx' }, { id: 'x', type: 'resistor' }];
+  const scene = { instances: [{ id: 'f#1', kind: 'frame' }, { id: 'ma#2', kind: 'motor' }, { id: 'mb#3', kind: 'motor' }, { id: 'p#4', kind: 'prop' }, { id: 'bt#5', kind: 'battery' }], mates: [] };
+  assert.equal(bodyForPart(parts, scene, 'm1'), 'ma#2'); assert.equal(bodyForPart(parts, scene, 'm2'), 'mb#3'); assert.equal(bodyForPart(parts, scene, 'b'), 'bt#5');
+  assert.equal(bodyForPart(parts, scene, 'r'), null, 'a receiver has no body yet'); assert.equal(bodyForPart(parts, scene, 'x'), null); assert.equal(bodyForPart(parts, scene, 'nope'), null);
+  assert.equal(partForBody(parts, scene, 'mb#3'), 'm2'); assert.equal(partForBody(parts, scene, 'bt#5'), 'b'); assert.equal(partForBody(parts, scene, 'p#4'), null); assert.equal(partForBody(parts, scene, 'f#1'), null);
+});

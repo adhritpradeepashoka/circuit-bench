@@ -21,6 +21,7 @@ export function resolveStages(ctx = {}, avail = {}, progress = {}) {
   const S = [{ id: 'build', label: 'Build', circ: true, panes: [], hint: 'Drag parts onto the board and wire them up. Press Run when you want to see it work.' }];
   if (avail.robotics) S.push(
     { id: 'assemble', label: 'Assemble', circ: false, panes: [['assembly', 'assembly']], hint: 'Build the robot’s body from parts in 3D.' },
+    { id: 'together', label: 'Circuit + 3D', circ: true, ratio: 0.45, panes: [['assembly', 'assembly']], hint: 'The circuit and the robot side by side. Pick a part in one and it lights up in the other.' },
     { id: 'test', label: 'Test', circ: false, panes: [['assembly', 'test']], hint: 'Try your build in the physics test.' });
   if (avail.viz) S.push(L({ id: 'electrodes', label: 'Electrodes', circ: false, panes: [['viz']], hint: 'Drag each channel’s E+ and E− onto the body, or choose sites from the lists.' }, !amp && NEED_AMP));
   if (body && !avail.ml) S.push(L({ id: 'person', label: ctx.mover ? 'Trigger & watch' : 'Watch the person', circ: true, ratio: 0.4, panes: [['body']],
