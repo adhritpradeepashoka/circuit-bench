@@ -152,6 +152,10 @@ export class Assembly {
     else if (gap > 0.05 || tilt > -0.999) { notes.push(`These frames have come apart (${gap.toFixed(2)} mm off); mate them again.`); level = 'bad'; }
     const da = fa.diameter, db = fb.diameter, est = [fa, fb].some(f => f.source === 'estimated');
     if (fa.custom || fb.custom) notes.push('Joined at a connection spot, with no screw: hold it with glue, tape, a zip tie or a clip.');
+    else if (fa.kind === 'shaft' || fb.kind === 'shaft') {          // a prop on a motor shaft is a press fit, not a screw: only the sizes matter
+      if (da && db && Math.abs(da - db) > 0.4) { notes.push(`The shaft is ${Math.min(da, db)} mm and the hole ${Math.max(da, db)} mm: ${da > db ? 'the shaft is too thick for the hole' : 'the hole is too big, so the prop will wobble loose'}.`); if (level === 'ok') level = 'warn'; }
+      else notes.push('Fits on the shaft (a press fit, no screw).');
+    }
     else if (da && db) {
       const small = Math.min(da, db), s = m.screw || screwFor(small);
       if (Math.abs(da - db) > 0.4) { notes.push(`Hole sizes differ by ${Math.abs(da - db).toFixed(1)} mm (${da} and ${db}).`); if (level === 'ok') level = 'warn'; }
@@ -169,6 +173,7 @@ export class Assembly {
     for (const m of this.mates) {
       const A = this.get(m.a.inst), B = this.get(m.b.inst); if (!A || !B) continue;
       const fa = A.part.frames.find(f => f.id === m.a.frame), fb = B.part.frames.find(f => f.id === m.b.frame);
+      if (fa?.kind === 'shaft' || fb?.kind === 'shaft' || fa?.custom || fb?.custom) continue;                      // a press fit or a hand-placed spot is not a screw
       const s = m.screw || (fa?.diameter && fb?.diameter ? screwFor(Math.min(fa.diameter, fb.diameter)) : null); if (s) screws.set(s, (screws.get(s) || 0) + 1);
     }
     const grams = this.instances.reduce((g, i) => g + (i.part.mass?.grams || 0), 0);

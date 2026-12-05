@@ -6,6 +6,7 @@ import { FRAME_KINDS, THREADS, SOURCES, provenanceOf, validateRobotPart } from '
 import { featureEdges, circleNear, slotNear, findHoles } from '../core/hole-finder.js';
 import { Assembly, worldFrame, mateTransform, turn, bomCsv } from '../core/assembly-scene.js';
 import { explainJoin, findProblems, attachmentOf } from '../core/assembly-check.js';
+import { planFromCircuit, linkReport, circuitRoles } from '../core/circuit-bodies.js';
 import { quickAssembly } from '../core/quick-assembly.js';
 import { makeDronePart, parseDroneId, DRONE_PRESETS, PLANE_PRESETS, DRONE_ID_HELP, MOTOR_SIZE_LIST, motorId, defaultBore } from '../core/drone-parts.js';
 import { MOTOR_SIZES, STACKS, makeMotor, makeProp, makeBattery, analyseQuad } from '../core/drone.js';
@@ -424,7 +425,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   const bnote = el('p', { className: 'asm-msg', id: 'asmBuildMsg', role: 'status' }), probEl = el('div', { className: 'asm-problems', id: 'asmProblems', hidden: true });
   buildBox.append(
     el('p', { className: 'asm-note', textContent: 'Click a part to add it, or drag it into the scene. Drag a part by its body or its arrows; near a hole on another part it snaps on. Or press “Join holes” and click two holes. Have your own STL, OBJ or glTF file? Drop it on the 3D view or use “Import your own 3D part”.' }), bnote, probEl, selBox,
-    legacyBox, droneEl, el('h4', { textContent: 'In the scene' }), instList, el('h4', { textContent: 'Joints' }), mateList, bomEl, bomBtn);
+    legacyBox, linkEl, droneEl, el('h4', { textContent: 'In the scene' }), instList, el('h4', { textContent: 'Joints' }), mateList, bomEl, bomBtn);
   const bsay = (t, bad) => { bnote.textContent = t; bnote.classList.toggle('bad', !!bad); };
   const dyn = new Map();                                                   // drone parts, made from their ids on demand
   const genPart = id => { if (dyn.has(id)) return dyn.get(id); const raw = makeDronePart(id) || makeKitPart(id), v = raw && validateRobotPart(raw); if (!v?.ok) return null; const p = { ...v.part, drone: raw.drone, kit: raw.kit, generated: true }; dyn.set(id, p); return p; };
@@ -440,6 +441,25 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     mkBtn('Fit', 'Fit the whole build in view (the cube in the corner turns the view)', () => fitScene(), 'asmFit'),
     el('span', { className: 'asm-tsep' }), mkBtn('Select all', 'Select the whole build to move or turn it (Ctrl+A). Or hold Shift and drag a box round some parts.', () => selectAll(), 'asmSelectAll'), boxBtn, spotBtn, joinBtn, checkBtn, xrayBtn, mkBtn('Drop all', 'Lower the whole model until its lowest point rests on the floor (everything stays where it is relative to everything else)', () => dropAll(), 'asmDropAll'));
   const helpEl = el('div', { className: 'asm-help', hidden: true });
+  // the circuit ↔ frame link: put the circuit's battery, board, motors and camera on the frame as 3D parts, and say what is still missing either way
+  const circuitParts = () => editor.state?.parts || [];
+  const circuitHasBodies = () => { const r = circuitRoles(circuitParts()); return !!(r.motor.length || r.battery.length || r.aio.length || r.fc.length || r.esc.length || r.camera.length); };
+  const sceneFacts = () => ({ instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || null, frames: i.part.frames.map(f => f.id), wheelbase: i.part.drone?.wheelbase })), mates: asm.mates.map(m => ({ a: m.a, b: m.b })) });
+  const fromCircuitBtn = mkBtn('Put my circuit on the frame', 'Adds a 3D part for each drone part in your circuit (battery, flight controller, ESC, motors, camera) and fastens it to a frame, so the circuit and the robot are the same thing.', async () => {
+    const plan = planFromCircuit(circuitParts(), sceneFacts());
+    if (!plan) return bsay('Your circuit has no battery, motors, flight controller, ESC or camera yet. Add them in the Build step first.', true);
+    if (!plan.actions.length) return bsay(plan.explanation);
+    const out = await ai.run(plan.actions); bsay(`${plan.explanation}${out.warnings.length ? ` ${out.warnings[0]}` : ''}`, !out.done); renderLink();
+  }, 'asmFromCircuit'); fromCircuitBtn.classList.add('asm-tool-main');
+  const linkEl = el('div', { className: 'asm-link', id: 'asmLink', hidden: true });
+  function renderLink() {
+    const has = circuitHasBodies(); fromCircuitBtn.hidden = !has; const rows = linkReport(circuitParts(), sceneFacts());
+    linkEl.hidden = !rows.length; linkEl.replaceChildren(); if (!rows.length) return;
+    linkEl.append(el('h4', { textContent: 'Circuit ↔ frame' }));
+    for (const r of rows) linkEl.append(el('div', { className: 'asm-link-row' }, el('span', { className: `asm-dot ${r.state === 'on' ? 'ok' : r.state === 'none' ? '' : 'warn'}` }), el('span', { textContent: r.text })));
+  }
+  toolbarEl.prepend(fromCircuitBtn, el('span', { className: 'asm-tsep' }));
+  editor.on?.('change', () => { renderLink(); paintEmpty(); });
   // the 3D parts list lives in the same right-hand Parts panel as the electronics list (it shows only in Assembly and Test)
   const robotDock = el('div', { id: 'robotParts', role: 'region', ariaLabel: '3D parts' }), dockSearch = el('input', { type: 'search', placeholder: 'Search 3D parts', ariaLabel: 'Search 3D parts', className: 'asm-dock-search', id: 'robotPartsSearch', autocomplete: 'off' });
   robotDock.append(dockSearch, cards); document.getElementById('partsPanel')?.append(robotDock);
@@ -854,9 +874,9 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
 
   /** Until a part is in the scene (and while not importing one) the side column has nothing to show: the 3D view takes the whole width instead. */
-  const paintEmpty = () => pane.classList.toggle('asm-empty', mode === 'build' && !asm.instances.length); paintEmpty();
+  const paintEmpty = () => pane.classList.toggle('asm-empty', mode === 'build' && !asm.instances.length && !circuitHasBodies());
   function renderPanel() {
-    paintEmpty(); selBox.replaceChildren(); const inst = selected && asm.get(selected); selBox.hidden = !inst;
+    paintEmpty(); renderLink(); selBox.replaceChildren(); const inst = selected && asm.get(selected); selBox.hidden = !inst;
     instList.replaceChildren();
     for (const i of asm.instances) {
       const row = el('button', { type: 'button', className: `asm-inst${i.id === selected ? ' on' : ''}` }, el('span', { className: 'asm-swatch', style: `background:${hex(colourOf(i))}` }), el('span', { className: 'asm-lib-name', textContent: i.part.name }), el('span', { className: 'asm-badge', textContent: connected(asm, i.id).length > 1 && heldPart(asm, anchorId, i.id) === i.id ? 'held' : `${i.part.frames.filter(f => !f.custom).length} holes${i.part.frames.some(f => f.custom) ? ` · ${i.part.frames.filter(f => f.custom).length} spots` : ''}` }));
