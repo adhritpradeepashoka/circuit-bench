@@ -1542,6 +1542,10 @@ body.tile .hint-card, body.split .hint-card, body.split-v .hint-card { display: 
 /* what the selected part is attached to */
 .asm-attach { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; padding: 6px 8px; border-radius: 8px; background: #eef3f0; }
 .asm-attach .asm-dot { margin-top: 4px; }
+.asm-fasten { font-size: 12.5px; line-height: 1.4; padding: 6px 8px; border-radius: 8px; background: #eef3f0; display: grid; gap: 4px; }
+.asm-fasten-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.asm-fasten-say { color: #3d4a44; }
+.asm-fasten.warn { background: #fff8e1; } .asm-fasten.bad { background: #fbe9e5; }
 .asm-attach.warn { background: #fff8e1; } .asm-attach.bad { background: #fbe9e5; }
 /* the circuit ↔ frame link */
 .asm-tool-main { background: #1d4e75; color: #fff; border-color: #1d4e75; }

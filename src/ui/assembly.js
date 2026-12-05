@@ -5,7 +5,8 @@ import { PartDraft, formatOf, UNIT_MM } from '../core/assembly-draft.js';
 import { FRAME_KINDS, THREADS, SOURCES, provenanceOf, validateRobotPart } from '../core/robot-part.js';
 import { featureEdges, circleNear, slotNear, findHoles } from '../core/hole-finder.js';
 import { Assembly, worldFrame, mateTransform, turn, bomCsv } from '../core/assembly-scene.js';
-import { explainJoin, findProblems, attachmentOf } from '../core/assembly-check.js';
+import { explainJoin, findProblems, attachmentOf } from '../core/assembly-check.js'
+import { fasteningOf } from '../core/fastening.js';
 import { planFromCircuit, linkReport, circuitRoles } from '../core/circuit-bodies.js';
 import { quickAssembly } from '../core/quick-assembly.js';
 import { makeDronePart, parseDroneId, DRONE_PRESETS, PLANE_PRESETS, DRONE_ID_HELP, MOTOR_SIZE_LIST, motorId, defaultBore } from '../core/drone-parts.js';
@@ -622,7 +623,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
   function undo() { if (!history.length) return; future.push(asm.snapshot()); asm.restore(history.pop()); applyScene(); }
   function redo() { if (!future.length) return; history.push(asm.snapshot()); asm.restore(future.pop()); applyScene(); }
-  function save() { try { localStorage.setItem(sceneKey(), JSON.stringify({ parts: asm.instances.map(i => ({ part: i.part.id, T: i.T, ...(i.noSnap ? { noSnap: true } : {}), ...(i.part.frames.some(f => f.custom) ? { spots: i.part.frames.filter(f => f.custom).map(f => ({ id: f.id, pos: f.pos, dir: f.dir, custom: true })) } : {}) })), mates: asm.mates.map(m => ({ a: asm.instances.findIndex(i => i.id === m.a.inst), af: m.a.frame, b: asm.instances.findIndex(i => i.id === m.b.inst), bf: m.b.frame, screw: m.screw, angle: m.angle, min: m.min, max: m.max, fixed: m.fixed })), anchor: anchorId && asm.instances.findIndex(i => i.id === anchorId) })); try { dispatchEvent(new CustomEvent('cb-scene-saved', { detail: sceneKey().split(':').pop() })); } catch { /* no window (tests) */ } } catch { /* unsaved is fine */ } }
+  function save() { try { localStorage.setItem(sceneKey(), JSON.stringify({ parts: asm.instances.map(i => ({ part: i.part.id, T: i.T, ...(i.noSnap ? { noSnap: true } : {}), ...(i.part.frames.some(f => f.custom) ? { spots: i.part.frames.filter(f => f.custom).map(f => ({ id: f.id, pos: f.pos, dir: f.dir, custom: true })) } : {}) })), mates: asm.mates.map(m => ({ a: asm.instances.findIndex(i => i.id === m.a.inst), af: m.a.frame, b: asm.instances.findIndex(i => i.id === m.b.inst), bf: m.b.frame, screw: m.screw, angle: m.angle, min: m.min, max: m.max, fixed: m.fixed, ...(m.fasten ? { fasten: m.fasten } : {}) })), anchor: anchorId && asm.instances.findIndex(i => i.id === anchorId) })); try { dispatchEvent(new CustomEvent('cb-scene-saved', { detail: sceneKey().split(':').pop() })); } catch { /* no window (tests) */ } } catch { /* unsaved is fine */ } }
   async function restoreSaved() {
     if (asm.instances.length) return; const tok = ++restoreToken; let j = null; try { j = JSON.parse(localStorage.getItem(sceneKey()) || 'null'); } catch { /* none */ }
     if (!j?.parts?.length) { legacyOffer(); return; } legacyBox.hidden = true; const t = await load3d(), ids = [];
@@ -631,7 +632,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
       try { const obj = await partObject(t, p); if (tok !== restoreToken) return; const inst = asm.add(p); inst.T = rec.T; if (rec.noSnap) inst.noSnap = true; if (rec.spots?.length) inst.part = { ...p, frames: [...p.frames, ...rec.spots] }; inst.obj = obj; inst.obj.userData.inst = inst.id; tint(inst); ids.push(inst.id); } catch { ids.push(null); }       // (a project switch mid-way drops the rest)
     }
     if (tok !== restoreToken) return;
-    for (const m of j.mates || []) if (ids[m.a] && ids[m.b]) asm.mates.push({ a: { inst: ids[m.a], frame: m.af }, b: { inst: ids[m.b], frame: m.bf }, screw: m.screw || null, angle: m.angle || 0, min: m.min, max: m.max, fixed: !!m.fixed });
+    for (const m of j.mates || []) if (ids[m.a] && ids[m.b]) asm.mates.push({ a: { inst: ids[m.a], frame: m.af }, b: { inst: ids[m.b], frame: m.bf }, screw: m.screw || null, angle: m.angle || 0, min: m.min, max: m.max, fixed: !!m.fixed, ...(m.fasten ? { fasten: m.fasten } : {}) });
     if (j.anchor >= 0 && ids[j.anchor]) anchorId = ids[j.anchor];
     applyScene(); fitScene();
   }
@@ -890,6 +891,12 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
       selBox.append(
         el('div', { className: 'asm-sel-name' }, el('span', { className: 'asm-swatch', style: `background:${hex(colourOf(inst))}` }), inst.part.name),
         (() => { const at = attachmentOf(asm, inst.id, { anchorId }); return el('div', { className: `asm-attach ${at.level}`, id: 'asmAttach', role: 'status' }, el('span', { className: `asm-dot ${at.level}` }), el('span', { textContent: at.text })); })(),
+        (() => {                                                                                     // "Fastened with": how it is held, and an honest verdict on whether that will hold
+          const fa = fasteningOf(asm, inst.id); if (!fa) return '';
+          const sel = el('select', { ariaLabel: 'Fastened with', id: 'asmFasten', className: 'asm-mini-sel' }, ...fa.choices.map(c => el('option', { value: c.id, textContent: c.label, selected: c.id === fa.fastener })));
+          sel.addEventListener('change', () => { keep(); for (const m of fa.mates) m.fasten = sel.value; render(); });
+          return el('div', { className: `asm-fasten ${fa.level}` }, el('label', { className: 'asm-fasten-row' }, el('span', { textContent: 'Fastened with' }), sel), el('div', { className: 'asm-fasten-say', role: 'status', textContent: fa.text }));
+        })(),
         el('div', { className: 'asm-row' }, num('X', 0), num('Y', 1), num('Z', 2)),
         (() => { const cb = el('input', { type: 'checkbox', id: 'asmSnapOn', checked: !inst.noSnap }); cb.addEventListener('change', () => { keep(); if (cb.checked) delete inst.noSnap; else inst.noSnap = true; save(); bsay(cb.checked ? `“${inst.part.name}” snaps to holes again.` : `“${inst.part.name}” will not snap to holes or join extra ones. Use Join to fasten it yourself.`); }); return el('label', { className: 'asm-row', title: 'Turn off to move this part freely: it will not jump onto holes, and nothing will jump onto it' }, cb, ' Snap to holes'); })(),
         ...(parseDroneId(inst.part.id)?.kind === 'motor' ? [motorRow(inst)] : []),
