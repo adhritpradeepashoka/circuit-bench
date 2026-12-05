@@ -985,7 +985,7 @@ html[data-off~="ai"] .ai-only, html[data-off~="ai"] #railAi, html[data-off~="ai"
 /* Build view v2 */
 .asm-tsep { width: 1px; background: var(--line, #d5ddd8); margin: 4px 2px; }
 .asm-tool.on { background: #1d4e75; color: #fff; border-color: #1d4e75; }
-.asm-floating { flex-wrap: wrap; max-width: calc(100% - 20px); }
+.asm-floating { flex-wrap: wrap; max-width: calc(100% - 140px); }       /* wraps before the view cube in the corner (104 px + margins) */
 .asm-insts { display: flex; flex-direction: column; gap: 4px; }
 .asm-inst { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; font: inherit; font-size: 12.5px; color: inherit; text-align: left; cursor: pointer; }
 .asm-inst:hover { background: #eef3f0; } .asm-inst.on { border-color: #1d4e75; background: #eef5fa; }
@@ -1536,3 +1536,10 @@ body.tile .hint-card, body.split .hint-card, body.split-v .hint-card { display: 
 .blocked-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 24px; background: rgba(12, 16, 20, .94); color: #f4f6f5; }
 .blocked-box { max-width: 460px; text-align: center; display: grid; gap: 10px; }
 .blocked-box h2 { margin: 0; font-size: 26px; color: #fff; } .blocked-box p { margin: 0; color: #c3cdc8; line-height: 1.5; }
+
+/* Assemble: nothing in the scene yet → the 3D view takes the whole width (the parts list is in the right-hand panel) */
+.asm-pane.asm-empty .asm-side { display: none; }
+/* what the selected part is attached to */
+.asm-attach { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; padding: 6px 8px; border-radius: 8px; background: #eef3f0; }
+.asm-attach .asm-dot { margin-top: 4px; }
+.asm-attach.warn { background: #fff8e1; } .asm-attach.bad { background: #fbe9e5; }

@@ -5,7 +5,7 @@ import { PartDraft, formatOf, UNIT_MM } from '../core/assembly-draft.js';
 import { FRAME_KINDS, THREADS, SOURCES, provenanceOf, validateRobotPart } from '../core/robot-part.js';
 import { featureEdges, circleNear, slotNear, findHoles } from '../core/hole-finder.js';
 import { Assembly, worldFrame, mateTransform, turn, bomCsv } from '../core/assembly-scene.js';
-import { explainJoin, findProblems } from '../core/assembly-check.js';
+import { explainJoin, findProblems, attachmentOf } from '../core/assembly-check.js';
 import { quickAssembly } from '../core/quick-assembly.js';
 import { makeDronePart, parseDroneId, DRONE_PRESETS, PLANE_PRESETS, DRONE_ID_HELP, MOTOR_SIZE_LIST, motorId, defaultBore } from '../core/drone-parts.js';
 import { MOTOR_SIZES, STACKS, makeMotor, makeProp, makeBattery, analyseQuad } from '../core/drone.js';
@@ -424,7 +424,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   const bnote = el('p', { className: 'asm-msg', id: 'asmBuildMsg', role: 'status' }), probEl = el('div', { className: 'asm-problems', id: 'asmProblems', hidden: true });
   buildBox.append(
     el('p', { className: 'asm-note', textContent: 'Click a part to add it, or drag it into the scene. Drag a part by its body or its arrows; near a hole on another part it snaps on. Or press “Join holes” and click two holes. Have your own STL, OBJ or glTF file? Drop it on the 3D view or use “Import your own 3D part”.' }), bnote, probEl, selBox,
-    legacyBox, el('h4', { textContent: 'In the scene' }), instList, el('h4', { textContent: 'Joints' }), mateList, bomEl, bomBtn, droneEl);
+    legacyBox, droneEl, el('h4', { textContent: 'In the scene' }), instList, el('h4', { textContent: 'Joints' }), mateList, bomEl, bomBtn);
   const bsay = (t, bad) => { bnote.textContent = t; bnote.classList.toggle('bad', !!bad); };
   const dyn = new Map();                                                   // drone parts, made from their ids on demand
   const genPart = id => { if (dyn.has(id)) return dyn.get(id); const raw = makeDronePart(id) || makeKitPart(id), v = raw && validateRobotPart(raw); if (!v?.ok) return null; const p = { ...v.part, drone: raw.drone, kit: raw.kit, generated: true }; dyn.set(id, p); return p; };
@@ -853,8 +853,10 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     bsay('Spot removed.'); render();
   }
 
+  /** Until a part is in the scene (and while not importing one) the side column has nothing to show: the 3D view takes the whole width instead. */
+  const paintEmpty = () => pane.classList.toggle('asm-empty', mode === 'build' && !asm.instances.length); paintEmpty();
   function renderPanel() {
-    selBox.replaceChildren(); const inst = selected && asm.get(selected); selBox.hidden = !inst;
+    paintEmpty(); selBox.replaceChildren(); const inst = selected && asm.get(selected); selBox.hidden = !inst;
     instList.replaceChildren();
     for (const i of asm.instances) {
       const row = el('button', { type: 'button', className: `asm-inst${i.id === selected ? ' on' : ''}` }, el('span', { className: 'asm-swatch', style: `background:${hex(colourOf(i))}` }), el('span', { className: 'asm-lib-name', textContent: i.part.name }), el('span', { className: 'asm-badge', textContent: connected(asm, i.id).length > 1 && heldPart(asm, anchorId, i.id) === i.id ? 'held' : `${i.part.frames.filter(f => !f.custom).length} holes${i.part.frames.some(f => f.custom) ? ` · ${i.part.frames.filter(f => f.custom).length} spots` : ''}` }));
@@ -867,6 +869,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
       const c = centreOf(inst), num = (label, k) => { const inp = el('input', { type: 'number', step: 1, value: +c[k].toFixed(1), ariaLabel: `${label} position in mm`, id: `asmPos-${label.toLowerCase()}` }); inp.addEventListener('change', () => { const v = Number(inp.value); if (!Number.isFinite(v)) return; keep(); const cur = centreOf(inst); inst.T.t[k] += v - cur[k]; detach(inst); render(); }); return el('label', { className: 'asm-field' }, el('span', { textContent: label }), inp); };
       selBox.append(
         el('div', { className: 'asm-sel-name' }, el('span', { className: 'asm-swatch', style: `background:${hex(colourOf(inst))}` }), inst.part.name),
+        (() => { const at = attachmentOf(asm, inst.id, { anchorId }); return el('div', { className: `asm-attach ${at.level}`, id: 'asmAttach', role: 'status' }, el('span', { className: `asm-dot ${at.level}` }), el('span', { textContent: at.text })); })(),
         el('div', { className: 'asm-row' }, num('X', 0), num('Y', 1), num('Z', 2)),
         (() => { const cb = el('input', { type: 'checkbox', id: 'asmSnapOn', checked: !inst.noSnap }); cb.addEventListener('change', () => { keep(); if (cb.checked) delete inst.noSnap; else inst.noSnap = true; save(); bsay(cb.checked ? `“${inst.part.name}” snaps to holes again.` : `“${inst.part.name}” will not snap to holes or join extra ones. Use Join to fasten it yourself.`); }); return el('label', { className: 'asm-row', title: 'Turn off to move this part freely: it will not jump onto holes, and nothing will jump onto it' }, cb, ' Snap to holes'); })(),
         ...(parseDroneId(inst.part.id)?.kind === 'motor' ? [motorRow(inst)] : []),
@@ -1050,7 +1053,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     joinMode = false; joinBtn.classList.remove('on'); render();
   }
   async function setMode(m) {
-    mode = m; syncTop(); for (const [k, b] of Object.entries(modeBtn)) { b.classList.toggle('on', k === m); b.setAttribute('aria-pressed', String(k === m)); }
+    mode = m; paintEmpty(); syncTop(); for (const [k, b] of Object.entries(modeBtn)) { b.classList.toggle('on', k === m); b.setAttribute('aria-pressed', String(k === m)); }
     partBox.hidden = m !== 'part'; buildBox.hidden = m !== 'build';
     const t = await load3d();
     t.root.visible = t.gizmos.visible = m === 'part'; t.sceneRoot.visible = t.sceneGizmos.visible = m === 'build'; toolbarEl.hidden = m !== 'build'; helpEl.hidden = m !== 'build';
