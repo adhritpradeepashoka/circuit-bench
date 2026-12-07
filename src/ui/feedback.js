@@ -35,5 +35,21 @@ export function initFeedback({ status = () => {} } = {}) {
       }) : [el('p', 'proj-note', 'No feedback yet.')]));
     } catch { /* offline */ }
   }
-  $('fbRefresh')?.addEventListener('click', load); $('settingsBtn')?.addEventListener('click', () => setTimeout(load, 300));
+  /* admins: crashes the lab reported, each distinct one once with a count */
+  const crList = $('crList');
+  async function loadCrashes() {
+    if (!getMe()?.entitlements?.admin || !crList) return;
+    try {
+      const j = await (await authed('/api/admin/crashes')).json(); if (!j?.ok) { crList.replaceChildren(el('p', 'proj-note', j?.error || 'Could not load crashes.')); return; }
+      crList.replaceChildren(...(j.crashes.length ? j.crashes.map(c => {
+        const row = el('div', 'proj-row fb-row'), main = el('div', 'proj-main'), del = el('button', 'proj-act', 'Fixed'); del.type = 'button'; del.title = 'Clear this crash (it comes back if it happens again)';
+        const stack = el('details', 'proj-meta'); stack.append(el('summary', '', 'Where it happened'), el('pre', '', c.stack || 'No stack.'));
+        main.append(el('b', '', `${c.count}× ${c.message}`), el('span', 'proj-meta', `${c.feature || 'unknown part'} · build ${c.build || '?'} · last ${new Date(c.lastSeen).toLocaleString()} · ${c.ua || ''}`), stack);
+        del.addEventListener('click', async () => { await authed(`/api/admin/crashes?fingerprint=${encodeURIComponent(c.fingerprint)}`, { method: 'DELETE' }).catch(() => {}); loadCrashes(); });
+        row.append(main, del); return row;
+      }) : [el('p', 'proj-note', 'No crashes reported.')]));
+    } catch { /* offline */ }
+  }
+  $('fbRefresh')?.addEventListener('click', load); $('crRefresh')?.addEventListener('click', loadCrashes);
+  $('settingsBtn')?.addEventListener('click', () => setTimeout(() => { load(); loadCrashes(); }, 300));
 }

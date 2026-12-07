@@ -1,5 +1,6 @@
 import '@wokwi/elements';
 import { watchStaleTab } from './ui/stale-tab.js';
+import { guard } from './ui/resilience.js';
 import './styles.css';
 import './theme-forge.css';
 import { Editor } from './ui/editor.js';
@@ -84,8 +85,8 @@ initLedEditor(editor);
 initMatrixEditor(editor);
 initValueEditor(editor);
 initSettingsEditor(editor);
-initMpuInspector(editor);
-const ai = initAiPanel(editor, code, sim);
+guard('MPU-6050 inspector', () => initMpuInspector(editor));
+const ai = guard('Ask AI', () => initAiPanel(editor, code, sim), () => ({ setScope() {}, askAi() {} }));
 // Projects live in this browser; once you are signed in a copy follows you to every other browser and device (src/core/cloud-sync.js).
 const cloud = async (path, method = 'GET', body) => { if (!getToken()) return null; try { const r = await authed(path, { method, body }); return r.status === 401 || r.status === 404 ? null : await r.json(); } catch { return null; } };
 const sceneKey = id => `circuitbench:robot-scene:${id}`;
@@ -99,22 +100,22 @@ const projects = initProjects({ editor, code, sim, store: syncedStore });
   addEventListener('cb-session', () => { last = 0; sync(); }); addEventListener('focus', sync); document.addEventListener('visibilitychange', () => { document.hidden ? syncedStore.flush() : sync(); }); addEventListener('pagehide', () => syncedStore.flush());
   addEventListener('cb-scene-saved', e => syncedStore.scheduleScene(e.detail)); setTimeout(sync, 1500); }
 const workspaces = initWorkspaces({ editor, code, projects });
-initVisualizer({ editor });
-const assembly = initAssembly({ editor, projects, circuitServos: () => sim.servoAngles(), circuitRunning: () => !!sim.running });
-initMl({ editor, code, sim });
-initBodyDock({ editor, sim, ai });
-const split = initSplitView({ editor });
-initStages({ editor, split });
-tidyTabs(document.querySelector('.stage .toolbar') || document.querySelector('.toolbar'));      // a mixed project has several tab groups: one Circuit button, and they take turns
-const robotPicker = initRobotType({ editor, projects, onChosen: () => assembly.onRobotType?.() });
+guard('3D visualizer', () => initVisualizer({ editor }));
+const assembly = guard('3D assembly', () => initAssembly({ editor, projects, circuitServos: () => sim.servoAngles(), circuitRunning: () => !!sim.running }), () => ({}));
+guard('Machine learning', () => initMl({ editor, code, sim }));
+guard('Body dock', () => initBodyDock({ editor, sim, ai }));
+const split = guard('Split view', () => initSplitView({ editor }));
+guard('Stage bar', () => split && initStages({ editor, split }));
+guard('Tabs', () => tidyTabs(document.querySelector('.stage .toolbar') || document.querySelector('.toolbar')));      // a mixed project has several tab groups: one Circuit button, and they take turns
+const robotPicker = guard('Robot picker', () => initRobotType({ editor, projects, onChosen: () => assembly.onRobotType?.() }), () => ({}));
 projects.onSwitch(p => ai.setScope(p.id));
 const account = initAccount({ status: t => editor.status(t) });
-initFeatures({ blocks });
-initVisitor({ page: () => activeWorkspace().id });
+guard('Extra features', () => initFeatures({ blocks }));
+guard('Visitor check', () => initVisitor({ page: () => activeWorkspace().id }));
 const classroom = initClassroom({ editor, code, projects, account, status: t => editor.status(t), refreshAccount: () => account.refresh() });
-const tour = initTour({ editor, sim, code, projects });
-initCommunity({ status: t => editor.status(t) });
-initSettings({ tour, ai, status: t => editor.status(t) });
+const tour = guard('Tour', () => initTour({ editor, sim, code, projects }), () => ({ maybeAutoStart() {}, start() {} }));
+guard('Community', () => initCommunity({ status: t => editor.status(t) }));
+guard('Settings', () => initSettings({ tour, ai, status: t => editor.status(t) }));
 Promise.all([projects.ready, classroom.entered]).then(() => tour.maybeAutoStart());       // the tour starts once someone has left the menu and is on the bench
 $('simAskAi').addEventListener('click', e => { e.stopPropagation(); ai.askAi('Using the live readings, why is the circuit not doing what I expect? I expected: '); });
 
@@ -162,7 +163,7 @@ const setMenu = open => { menu.hidden = !open; $('exportBtn').setAttribute('aria
 $('exportBtn').onclick = e => { e.stopPropagation(); setMenu(menu.hidden); };
 document.addEventListener('click', e => { if (!e.target.closest('.project-menu')) setMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
-initFeedback({ status: t => editor.status(t) });
+guard('Feedback', () => initFeedback({ status: t => editor.status(t) }));
 const wholeProject = async () => { const f = projects.exportFile(), b = projects.current ? await exportRobotBundle(projects.current.id).catch(() => null) : null; return JSON.stringify({ ...f, ...(b ? { assembly: b } : {}) }, null, 2); };
 $('exportJson').onclick = async () => {
   const a = document.createElement('a');
@@ -188,5 +189,6 @@ $('newProject').onclick = () => { setMenu(false); projects.openModal({ focusNew:
 $('openProjects').onclick = () => { setMenu(false); projects.openModal(); };
 
 watchStaleTab();
+window.__cbBoot?.booted();                    // the lab started: the start-up guard can stand down
 window.__vlab = { robotPicker, editor, sim, code, projects, workspaces, tour, account, assembly };
 if (/[?&]diag=1/.test(location.search)) import('./ui/diag.js').then(m => m.startDiag(editor));   // handy in the browser console

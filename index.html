@@ -372,6 +372,9 @@
         <form class="proj-new" id="adminForm"><input id="adminEmail" type="email" placeholder="friend@gmail.com" autocomplete="off" aria-label="Email to add"><select id="adminRole" aria-label="Role"><option value="beta">Beta</option></select><button type="submit">Add</button></form>
         <p class="proj-note" id="adminNote" role="status"></p>
         <div class="admin-list" id="adminList"></div>
+        <h3>Crashes <button type="button" class="proj-act" id="crRefresh">Refresh</button></h3>
+        <p class="proj-note">Each distinct crash once, with how many times it happened. Reports hold no project contents.</p>
+        <div class="admin-list" id="crList"></div>
         <h3>Feedback <button type="button" class="proj-act" id="fbRefresh">Refresh</button></h3>
         <div class="admin-list" id="fbList"></div>
       </section>
@@ -391,6 +394,7 @@
     </div>
   </div>
 </div>
+<script src="/boot-guard.js"></script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
