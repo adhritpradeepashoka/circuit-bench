@@ -99,7 +99,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   for (const t of ['pointerdown', 'mousedown']) for (const el0 of [pane, testPane, robotPane]) el0.addEventListener(t, e => e.stopPropagation());      // the circuit canvas starts a pan on press and cancels it, which closed every dropdown here
   for (const t of ['wheel', 'touchmove']) { side.addEventListener(t, e => e.stopPropagation(), { passive: true }); testPane.addEventListener(t, e => e.stopPropagation(), { passive: true }); robotPane.addEventListener(t, e => e.stopPropagation(), { passive: true }); }      // the circuit canvas zooms on wheel; the side panel must just scroll
   pane.append(stage, side);
-  const sizeClass = () => { const w = pane.clientWidth; if (!w) return; pane.classList.toggle('asm-narrow', w < 640); pane.classList.toggle('asm-tiny', w < 460); };
+  const sizeClass = () => { const w = pane.clientWidth; if (!w) return; pane.classList.toggle('asm-narrow', w < 820); pane.classList.toggle('asm-tiny', w < 480); };
   try { new ResizeObserver(sizeClass).observe(pane); } catch { /* old browser: the wide layout stays */ }
 
   // ── side panel ────────────────────────────────────────────────
