@@ -27,10 +27,10 @@ export function attachmentOf(asm, instId, { anchorId = null } = {}) {
   if (!mates.length) return { level: 'warn', text: 'Loose: not attached to anything. Drag it next to a hole, or use Join holes.', to: [] };
   const by = new Map();
   for (const m of mates) { const other = m.a.inst === instId ? m.b.inst : m.a.inst; by.set(other, [...(by.get(other) || []), m]); }
-  const to = [...by].map(([inst, ms]) => ({ inst, name: asm.get(inst)?.part.name || inst, screws: ms.length })).filter(t => t.name);
-  const phrase = t => `“${t.name}” (${t.screws} ${t.screws === 1 ? 'screw: it can swing like a hinge' : 'screws: held firmly'})`;
+  const to = [...by].map(([inst, ms]) => ({ inst, name: asm.get(inst)?.part.name || inst, screws: ms.length, shaft: ms.some(m => [[m.a, asm.get(m.a.inst)], [m.b, asm.get(m.b.inst)]].some(([e, i]) => i?.part.frames.find(f => f.id === e.frame)?.kind === 'shaft')) })).filter(t => t.name);
+  const phrase = t => `“${t.name}” (${t.shaft ? 'on its shaft: a press fit, so it spins with it' : `${t.screws} ${t.screws === 1 ? 'screw: it can swing like a hinge' : 'screws: held firmly'}`})`;
   let level = 'ok', text = `Attached to ${to.map(phrase).join(' and ')}.`;
-  if (to.every(t => t.screws === 1)) level = 'warn';
+  if (to.every(t => t.screws === 1 && !t.shaft)) level = 'warn';
   const ins = asm.instances, root = (anchorId && asm.get(anchorId)) || ins.reduce((best, i) => (asm.component(i.id).length > asm.component(best.id).length ? i : best), ins[0]);
   if (!asm.component(root.id).includes(instId)) { level = 'warn'; text += ' It is not joined to the main robot yet.'; }
   const bad = mates.map(m => asm.check(m)).find(c => c.level === 'bad'); if (bad) { level = 'bad'; text += ` ${bad.notes[0]}`; }

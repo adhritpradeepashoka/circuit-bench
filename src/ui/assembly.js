@@ -446,7 +446,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   const helpEl = el('div', { className: 'asm-help', hidden: true });
   // the circuit ↔ frame link: put the circuit's battery, board, motors and camera on the frame as 3D parts, and say what is still missing either way
   const circuitParts = () => editor.state?.parts || [];
-  const circuitHasBodies = () => { const r = circuitRoles(circuitParts()); return !!(r.motor.length || r.battery.length || r.aio.length || r.fc.length || r.esc.length || r.camera.length); };
+  const circuitHasBodies = () => { const r = circuitRoles(circuitParts()); return !!(r.wheelmotor.length || r.motor.length || r.battery.length || r.aio.length || r.fc.length || r.esc.length || r.camera.length); };
   const sceneFacts = () => ({ instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.drone?.kind || i.part.kit?.kind || null, frames: i.part.frames.map(f => f.id), wheelbase: i.part.drone?.wheelbase })), mates: asm.mates.map(m => ({ a: m.a, b: m.b })) });
   const fromCircuitBtn = mkBtn('Put my circuit on the frame', 'Adds a 3D part for each drone part in your circuit (battery, flight controller, ESC, motors, camera) and fastens it to a frame, so the circuit and the robot are the same thing.', async () => {
     const plan = planFromCircuit(circuitParts(), sceneFacts());

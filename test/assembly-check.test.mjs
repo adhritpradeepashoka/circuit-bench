@@ -41,3 +41,11 @@ test('a part joined only to a side group says it is cut off from the main robot'
   as.autoMatch(a.id, b.id); as.mate(c.id, 'h', d.id, 'h');
   return import('../src/core/assembly-check.js').then(({ attachmentOf }) => { const r = attachmentOf(as, c.id, { anchorId: a.id }); assert.match(r.text, /not joined to the main robot/); });
 });
+
+test('a wheel on a motor shaft is a press fit, not a one-screw hinge', async () => {
+  const { makeKitPart } = await import('../src/core/robot-kit.js'), { validateRobotPart } = await import('../src/core/robot-part.js'), { Assembly } = await import('../src/core/assembly-scene.js'), { runAssemblyOps } = await import('../src/core/assembly-actions.js');
+  const gen = id => { const raw = makeKitPart(id), v = raw && validateRobotPart(raw); return v?.ok ? { ...v.part, kit: raw.kit } : null; };
+  const asm = new Assembly(); await runAssemblyOps(asm, [{ op: 'add_part', id: 'm', part: 'gearmotor-tt' }, { op: 'add_part', id: 'w', part: 'wheel-65' }, { op: 'join', a: { id: 'm', hole: 'shaft-left' }, b: { id: 'w', hole: 'bore-in' } }], { anchorId: null, partById: gen, addPart: async p => asm.add(p) });
+  const { attachmentOf } = await import('../src/core/assembly-check.js'), wheel = asm.instances.find(i => i.part.kit?.kind === 'wheel'), a = attachmentOf(asm, wheel.id);
+  assert.match(a.text, /on its shaft/); assert.doesNotMatch(a.text, /screw/); assert.equal(a.level, 'ok');
+});
