@@ -1321,7 +1321,7 @@ html[data-off~="wiring"] #robWiringToggle { display: none !important; }
 .pack-group-head::before { content: '▸'; display: inline-block; transition: transform .15s; }
 .pack-group[open] > .pack-group-head::before { transform: rotate(90deg); }
 /* the Wiring toggle stays pinned to the right edge of a scrolling toolbar instead of being cut off by the AI panel */
-.toolbar .wiring-toggle { position: sticky; right: 0; z-index: 3; box-shadow: -10px 0 8px -4px var(--surface, #000); }
+.toolbar .wiring-toggle { position: sticky; right: 0; z-index: 3; box-shadow: 9px 0 0 0 var(--surface, #000), -12px 0 10px -4px var(--surface, #000); }       /* the 8 px of toolbar padding beside the pill would show half a button scrolling past */
 
 .matrix-editor { position: fixed; z-index: 60; width: 292px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .matrix-editor[hidden] { display: none; }
