@@ -141,7 +141,7 @@ export function initClassroom({ editor, code, projects, account = null, status =
     const user = el('div', 'dash-user home-user'); const av = el('i', 'home-av', initial); const nm = el('div'); nm.append(el('b', '', me?.name || me?.email || ''), el('span', '', 'Personal account')); user.append(av, nm);
     const side = [user];
     const nav = (id, label) => sideItem(label, '', homeTab === id, () => { homeTab = id; homeView(); });
-    side.push(nav('home', 'Home'), nav('designs', 'Designs'), sideItem('Community', '', false, () => goTo('gallery')), sideItem('Tutorials', '', false, () => goTo('tour')));
+    side.push(nav('home', 'Home'), nav('designs', 'Designs'), sideItem('Community', '', false, () => goTo('gallery')), sideItem('Tutorials', '', false, () => goTo('tour')), sideItem('Blog', '', false, () => location.assign('/blog')));
     side.push(el('div', 'dash-grow'), benchBtn());
     let list = []; try { list = await createLocalStore().list(); } catch { /* none yet */ }
     const open = async id => { enter(); try { await projects?.open?.(id); } catch { /* ignore */ } };
