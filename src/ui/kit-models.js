@@ -2,6 +2,8 @@
 // Z up, centred in X and Y, resting on z = 0, with the same holes the part's frames say. Meshes are flagged `userData.fixed` so each part keeps its real colours.
 const C = { servo: 0x2b6cb0, servoDark: 0x1c2733, horn: 0xf5f5f0, steel: 0xdfe3e6, alu: 0xaeb8c0, plate: 0x6b7a86, tire: 0x1b1d20, rim: 0xe6c200, motor: 0xe8b800, gear: 0xd8d8d0, black: 0x15181b, brass: 0xc9a227, holder: 0x2b2f33, red: 0xc23b2f };
 
+import { moduleHoles } from '../core/module-parts.js';
+
 export function buildKitMesh(THREE, part) {
   const d = part.kit, g = new THREE.Group();
   const add = (geo, x = 0, y = 0, z = 0, color = C.alu, o = {}) => {
@@ -66,24 +68,32 @@ export function buildKitMesh(THREE, part) {
   } else if (d.kind === 'caster') {
     box(34, 24, 3, 0, 0, 12, C.alu, { metal: 0.4 }); cyl(5, 12, 0, C.alu, 24, { metal: 0.6 }, 0, 0);
     const ball = new THREE.SphereGeometry(5.5, 24, 16); add(ball, 0, 0, 5.5, C.steel, { metal: 0.9, rough: 0.25 });
-  } else if (d.kind === 'controller' || d.kind === 'driver' || d.kind === 'breadboard') {
-    const e = d.e, top = e.stand + e.pcb;
-    for (const [x, y] of e.holes) if (e.stand) cyl(3, e.stand, 0, C.brass, 16, { metal: 0.6 }, x, y);                                                 // the spacers it stands on
-    if (d.kind === 'controller') {
-      box(e.L, e.W, e.pcb, 0, 0, e.stand, 0x0b7d8c, { rough: 0.45 });                                                                                  // the board
-      box(16, 12, 10.8, -e.L / 2 + 3, 11.5, top, C.steel, { metal: 0.7, rough: 0.35 }); box(14, 9, 11, -e.L / 2 + 4, -16.5, top, C.black);               // USB socket and power jack, overhanging the edge
-      box(50.8, 2.54, 8.5, 3.5, e.W / 2 - 1.8, top, C.black); box(40.6, 2.54, 8.5, 1, -e.W / 2 + 1.8, top, C.black);                                   // the two long pin-socket rows
-      box(35, 7.6, 4, 9, -3, top, C.black); box(7, 7, 3.2, -16, 3, top, C.alu, { metal: 0.6 }); cyl(2.4, 2, top, C.red, 16, {}, -22, -9);                // the chip, the USB chip, the reset button
-    } else if (d.kind === 'driver') {
-      box(e.L, e.W, e.pcb, 0, 0, e.stand, 0xa3171d, { rough: 0.45 });                                                                                  // the red board
-      box(20, 14, 2, 0, 5, top, C.black); for (let k = 0; k < 6; k++) box(20, 1.4, e.tall - 2, 0, -0.5 + k * 2.2, top + 2, 0x23262a, { metal: 0.4 });   // the heatsink and its fins
-      for (const x of [-14, 0, 14]) box(10, 9, 10, x, -e.W / 2 + 6, top, 0x1f4fa8);                                                                     // blue screw terminals
-      box(15, 5, 5, 0, 17, top, C.black);
-    } else {
-      box(e.L, e.W, e.pcb - 1.2, 0, 0, 0, 0xcfcab8, { rough: 0.7 });                                                                                   // the body
-      const pts = []; for (let i = 0; i < 17; i++) for (const sg of [-1, 1]) for (let j = 0; j < 5; j++) pts.push([(i - 8) * 2.54, sg * (3.81 + j * 2.54)]);
-      plate(holes(rrect(e.L, e.W, 1), pts, 0.55), 1.2, e.pcb - 1.2, 0xf1efe6, { rough: 0.7 });                                                        // the top, with its 170 holes
-      box(e.L - 3, 0.5, 0.35, 0, e.W / 2 - 1.1, e.pcb, 0xc23b2f); box(e.L - 3, 0.5, 0.35, 0, -e.W / 2 + 1.1, e.pcb, 0x2b6cb0);                          // the power-rail stripes
+  } else if (d.kind === 'module') {
+    const { L, W, H, look, stand } = d, top = stand + 1.6, hx = L / 2, hy = W / 2, lo = H - 1.6, mh = moduleHoles(L, W, d.pitch).holes;
+    if (look !== 'breadboard') for (const [x, y] of mh) {
+      cyl(2.8, stand, 0, C.brass, 16, { metal: 0.6 }, x, y);                                                                                              // the spacers it stands on
+      if (Math.abs(x) > hx - 3 || Math.abs(y) > hy - 3) box(Math.abs(x) > hx - 3 ? 7 : 2, Math.abs(y) > hy - 3 ? 7 : 2, 1.6, x, y, stand, 0x1c6b5c);          // an ear where a hole falls outside the board
+    }
+    if (look === 'board') {                                                                                                                              // a microcontroller board
+      const uw = Math.min(16, L * 0.22);
+      box(L, W, 1.6, 0, 0, stand, 0x0b7d8c, { rough: 0.45 }); box(uw, Math.min(12, W * 0.24), Math.min(lo, 10.8), -hx + uw / 2 - 5, W * 0.22, top, C.steel, { metal: 0.7, rough: 0.35 });   // the USB socket, overhanging the edge
+      box(L * 0.74, 2.54, Math.min(lo, 8.5), L * 0.06, hy - 1.8, top, C.black); box(L * 0.6, 2.54, Math.min(lo, 8.5), L * 0.02, -hy + 1.8, top, C.black);        // the two rows of pin sockets
+      box(Math.min(35, L * 0.5), Math.min(9, W * 0.17), 4, L * 0.1, 0, top, C.black);                                                                    // the main chip
+    } else if (look === 'driver') {                                                                                                                      // an L298N motor driver
+      box(L, W, 1.6, 0, 0, stand, 0xa3171d, { rough: 0.45 });
+      box(20, 14, 2, 0, 5, top, C.black); for (let k = 0; k < 6; k++) box(20, 1.4, lo - 2, 0, -0.5 + k * 2.2, top + 2, 0x23262a, { metal: 0.4 });       // the heatsink and its fins
+      for (const x of [-14, 0, 14]) box(10, 9, 10, x, -hy + 6, top, 0x1f4fa8); box(15, 5, 5, 0, 17, top, C.black);                                       // screw terminals and a chip
+    } else if (look === 'display') {                                                                                                                     // a screen: a black board with a lit panel
+      box(L, W, 1.6, 0, 0, stand, 0x15171b, { rough: 0.5 }); box(L - 4, W * 0.62, lo, 0, W * 0.08, top, 0x0a0c10, { rough: 0.2 }); box(L - 7, W * 0.5, 0.3, 0, W * 0.08, top + lo, 0x1d5fae, { rough: 0.15 });
+      box(L * 0.6, 2.54, 6, 0, -hy + 1.8, top, C.black);
+    } else if (look === 'breadboard') {                                                                                                                  // a solderless breadboard, with its holes
+      const nxh = Math.max(2, Math.floor((L - 8) / 2.54)), pts = [], rows = Math.max(1, Math.floor((W - 14) / 2.54 / 2));
+      for (let i = 0; i < nxh; i++) for (const sg of [-1, 1]) for (let j = 0; j < rows; j++) pts.push([(i - (nxh - 1) / 2) * 2.54, sg * (3.81 + j * 2.54)]);
+      box(L, W, H - 1.2, 0, 0, 0, 0xcfcab8, { rough: 0.7 }); plate(holes(rrect(L, W, 1), pts, 0.55), 1.2, H - 1.2, 0xf1efe6, { rough: 0.7 });
+      box(L - 3, 0.5, 0.35, 0, hy - 1.1, H, 0xc23b2f); box(L - 3, 0.5, 0.35, 0, -hy + 1.1, H, 0x2b6cb0);                                                 // the power-rail stripes
+    } else {                                                                                                                                             // any other module: a coloured board, a pin header on one edge, a part or two
+      box(L, W, 1.6, 0, 0, stand, 0x2a5db0, { rough: 0.45 }); box(Math.min(L * 0.7, 25.4), 2.54, Math.min(lo, 8.5), 0, -hy + 1.8, top, C.black);
+      box(Math.min(L * 0.4, 14), Math.min(W * 0.35, 9), Math.min(lo, 5), 0, W * 0.1, top, C.black); if (L > 30) box(Math.min(L * 0.25, 18), Math.min(W * 0.5, 16), Math.min(lo, 12), L * 0.28, W * 0.05, top, 0xd8d8d0, { rough: 0.6 });
     }
   } else if (d.kind === 'holder') {
     const [l, w, h] = d.sizeMm; box(l, w, h, 0, 0, 0, C.holder);

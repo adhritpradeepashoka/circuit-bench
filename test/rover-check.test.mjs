@@ -31,20 +31,3 @@ test('two AA cells starve 6 V motors', async () => {
   const r = roverCheck(asm); assert.ok(r.lines.some(l => l.level === 'warn' && /3 V/.test(l.text)));
 });
 
-test('the car\'s electronics are screwed to the plate as 3D bodies, every hole matched', async () => {
-  const full = [...circuit, { id: 'u', type: 'arduino-uno' }, { id: 'd', type: 'l298n' }, { id: 'bb', type: 'breadboard' }];
-  const asm = await car(full), by = k => asm.instances.filter(i => i.part.kit?.kind === k);
-  assert.equal(by('controller').length, 1); assert.equal(by('driver').length, 1); assert.equal(by('breadboard').length, 1);
-  assert.equal(asm.instances.find(i => i.part.kit?.kind === 'plate').part.id, 'plate-200x150', 'electronics need the bigger plate');
-  for (const k of ['controller', 'driver', 'breadboard']) assert.equal(asm.matesOf(by(k)[0].id).length, 4, `${k}: all 4 holes screwed`);
-  const box = i => { const t = i.T.t, [L, W] = i.part.dims.size; return [t[0] - L / 2, t[0] + L / 2, t[1] - W / 2, t[1] + W / 2]; };
-  const bs = ['controller', 'driver', 'breadboard'].map(k => box(by(k)[0]));
-  for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) assert.ok(bs[a][1] <= bs[b][0] + 0.01 || bs[b][1] <= bs[a][0] + 0.01, 'the three boards do not overlap');
-});
-
-test('a small plate that cannot carry the breadboard says so', async () => {
-  const asm = new Assembly(); await runAssemblyOps(asm, [{ op: 'add_part', id: 'p', part: 'plate-150x100' }], { anchorId: null, partById: gen, addPart: async p => asm.add(p) });
-  const scene = { instances: asm.instances.map(i => ({ id: i.id, part: i.part.id, name: i.part.name, kind: i.part.kit?.kind, frames: i.part.frames.map(f => f.id) })), mates: [] };
-  const plan = planFromCircuit([...circuit, { id: 'u', type: 'arduino-uno' }, { id: 'bb', type: 'breadboard' }], scene);
-  assert.ok(plan.made.includes('the Arduino board')); assert.ok(plan.left.some(l => /breadboard/.test(l)), plan.left.join('|'));
-});

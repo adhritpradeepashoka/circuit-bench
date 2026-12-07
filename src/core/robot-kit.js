@@ -3,6 +3,7 @@
 // holes, size, mass and look are worked out from that id, so the same id always gives the same part and scenes and the AI can refer to parts by id.
 // Hole sizes use the clearance size of the screw the pattern calls for, so a servo horn, a link and a screw agree and a mismatch shows in the joint check.
 import { THREADS, ROBOT_PART_FORMAT, ROBOT_PART_VERSION } from './robot-part.js';
+import { parseModuleId, moduleSpec, moduleHoles, plateGrid } from './module-parts.js';
 
 const clear = screw => THREADS[screw]?.[1] ?? 3.4;
 const r2 = v => Math.round(v * 100) / 100;
@@ -59,22 +60,6 @@ export const GEARMOTORS = {
   n20: { name: 'N20 micro gear motor', L: 22, W: 12, H: 10, shaftD: 3, shaftLen: 9, gearbox: 9, mountSpacing: 9, mountScrew: 'M1_6', mass: 10, volts: 6, rpm: 100, stallTorque: 0.12, real: true },
 };
 
-/** The electronics of a car, as 3D bodies: the board, the motor driver and a little breadboard. Mount holes are from the board's centre (mm); `stand` is the height of the spacers it sits on. */
-export const ELECTRONICS = {
-  uno: { kind: 'controller', name: 'Arduino Uno (3D body)', L: 68.6, W: 53.3, pcb: 1.6, stand: 6, tall: 11, mass: 25, tag: 'uno', holes: [[-20.3, -24.15], [-19, 24.05], [31.8, -19.05], [31.8, 8.85]] },
-  l298n: { kind: 'driver', name: 'L298N motor driver (3D body)', L: 43, W: 43, pcb: 1.6, stand: 6, tall: 24, mass: 30, tag: 'drv', holes: [[-18.5, -18.5], [18.5, -18.5], [-18.5, 18.5], [18.5, 18.5]] },
-  bb: { kind: 'breadboard', name: 'Mini breadboard (170 holes, 3D body)', L: 47, W: 35, pcb: 8.5, stand: 0, tall: 0, mass: 10, tag: 'bb', holes: [[-20, -14], [20, -14], [-20, 14], [20, 14]] },
-};
-/** Where each of those sits on a car's base plate: left to right across the middle, between the two rows of motors, only the ones that fit. [{ tag, cx, cy }] */
-export function elecLayout(w, l) {
-  const out = []; let x = -w / 2 + 5;
-  for (const e of [ELECTRONICS.uno, ELECTRONICS.l298n, ELECTRONICS.bb]) {
-    if (x + e.L > w / 2 - 4 || e.W / 2 + 0.5 > l / 2 - 22.5) continue;
-    out.push({ tag: e.tag, cx: r2(x + e.L / 2), cy: 0, e }); x += e.L + 3;
-  }
-  return out;
-}
-
 /** A part id → numbers, or null. */
 export function parseKitId(id) {
   const s = String(id || ''); let m;
@@ -86,7 +71,7 @@ export function parseKitId(id) {
   if ((m = /^gearmotor-([a-z0-9]+)$/.exec(s)) && GEARMOTORS[m[1]]) return { kind: 'gearmotor', key: m[1] };
   if ((m = /^bracket-([a-z0-9]+)$/.exec(s)) && SERVOS[m[1]] && SERVOS[m[1]].style !== 'block') return { kind: 'bracket', key: m[1] };
   if (s === 'caster-ball') return { kind: 'caster' };
-  if ((m = /^elec-(uno|l298n|bb)(?:-mini)?$/.exec(s))) return { kind: ELECTRONICS[m[1]].kind, key: m[1] };
+  if ((m = parseModuleId(s))) return { kind: 'module', ...m };
   if ((m = /^holder-(2|4)aa$/.exec(s))) return { kind: 'holder', cells: Number(m[1]) };
   return null;
 }
@@ -129,8 +114,7 @@ export function makeKitPart(id) {
       frames: [...pts.flatMap((x, k) => [hole(`hole-${k + 1}-top`, [x, 0, t], UP, hd), hole(`hole-${k + 1}-bottom`, [x, 0, 0], DOWN, hd)]), ...pair.flatMap(([x, id]) => [hole(`${id}-top`, [x, 0, t], UP, hd), hole(`${id}-bottom`, [x, 0, 0], DOWN, hd)])] };
   }
   if (d.kind === 'plate') {
-    const t = 3, f = d.feet, hd = clear('M3'); let pitch = 10; while (((Math.floor((d.w - 12) / pitch) + 1) * (Math.floor((d.l - 12) / pitch) + 1)) > 90) pitch += 5;
-    const nx = Math.floor((d.w - 12) / pitch), ny = Math.floor((d.l - 12) / pitch), frames = [];
+    const t = 3, f = d.feet, hd = clear('M3'); const { pitch, nx, ny } = plateGrid(d.w, d.l), frames = [];
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const x = -nx * pitch / 2 + i * pitch, y = -ny * pitch / 2 + j * pitch; frames.push(hole(`h${i + 1}-${j + 1}-top`, [x, y, f + t], UP, hd), hole(`h${i + 1}-${j + 1}-bottom`, [x, y, f], DOWN, hd)); }
     // the mounting holes of the common servos, in the middle of the plate. On a plate with feet there is an opening there for the servo's body to hang through (as on a real arm base)
     const servoHoles = [['sv-sg90', 13.8], ['sv-mg996r', 24.75]].filter(([, y]) => d.l > 2 * y + 12).flatMap(([n, y]) => [[`${n}-1-top`, y], [`${n}-2-top`, -y]].map(([id, yy]) => hole(id, [0, yy, f + t], UP, 2.4)));
@@ -143,7 +127,6 @@ export function makeKitPart(id) {
         for (const [side, sy] of [['l', -1], ['r', 1]]) [[1, xo - sp], [2, xo + sp]].forEach(([k, x]) => rover.push(hole(`gm-${key}-${side}-${k}-top`, [x, sy * y0, f + t], UP, gd)));
       }
       const cx = d.w / 2 - 19; [-12, 12].forEach((dx, k) => rover.push(hole(`caster-${k + 1}-bottom`, [cx + dx, 0, f], DOWN, hd)));
-      for (const { tag, cx, cy, e } of elecLayout(d.w, d.l)) e.holes.forEach(([hx, hy], k) => rover.push(hole(`${tag}-${k + 1}-top`, [cx + hx, cy + hy, f + t], UP, hd)));
       for (const [cells, L] of [[2, 58], [4, 63]]) { const hx = -d.w / 2 + L / 2 + 4; [-1, 1].forEach((sg, k) => rover.push(hole(`hold-${cells}aa-${k + 1}-bottom`, [hx + sg * (L / 2 - 8), 0, f], DOWN, hd))); }
     }
     return { ...base, category: 'Structure', name: `Base plate ${d.w}×${d.l} mm${f ? ` on ${f} mm feet` : ''}`, mass: { grams: r2(d.w * d.l * t * 0.0012 + (f ? 4 * f * 0.1 : 0)), source: 'estimated' }, dims: { size: [d.w, d.l, f + t], source: 'estimated' }, kit: { ...d, t, hd, pitch, nx, ny, servoHoles: servoHoles.map(q => q.pos.slice(0, 2)), opening }, frames: [...frames, ...servoHoles, ...rover] };
@@ -175,10 +158,10 @@ export function makeKitPart(id) {
     return { ...base, category: 'Wheels & drive', name: 'Ball caster', mass: { grams: 12, source: 'estimated' }, dims: { size: [34, 24, 16], source: 'estimated' }, kit: { ...d, hd },
       frames: [-12, 12].flatMap((x, k) => [hole(`mount-${k + 1}-top`, [x, 0, 16], UP, hd), hole(`mount-${k + 1}-bottom`, [x, 0, 12], DOWN, hd)]) };
   }
-  if (d.kind === 'controller' || d.kind === 'driver' || d.kind === 'breadboard') {
-    const e = ELECTRONICS[d.key], hd = clear('M3'), h = e.stand + e.pcb + e.tall;
-    return { ...base, category: 'Electronics', name: e.name, mass: { grams: e.mass, source: 'estimated' }, dims: { size: [e.L, e.W, h], source: 'estimated' }, kit: { ...d, e, hd },
-      frames: e.holes.map(([x, y], k) => hole(`mount-${k + 1}-bottom`, [x, y, 0], DOWN, hd)) };
+  if (d.kind === 'module') {
+    const spec = moduleSpec(d.type), look = spec?.look || 'module', hd = clear('M3'), { holes: hs } = moduleHoles(d.L, d.W, d.pitch), stand = look === 'breadboard' ? 0 : 5;
+    return { ...base, category: 'Electronics', name: `${spec?.name || d.type} (3D body)`, mass: { grams: Math.max(3, Math.round(d.L * d.W * 0.009)), source: 'estimated' }, dims: { size: [d.L, d.W, stand + d.H], source: 'estimated' },
+      kit: { ...d, look, hd, stand, category: spec?.category || 'Parts' }, frames: hs.map(([x, y], k) => hole(`mount-${k + 1}-bottom`, [x, y, 0], DOWN, hd)) };
   }
   if (d.kind === 'holder') {
     const l = d.cells === 4 ? 63 : 58, w = d.cells === 4 ? 58 : 32, h = 16, hd = clear('M3');
@@ -195,7 +178,6 @@ export const KIT_PRESETS = [
   ['Base plate 100×80', 'plate-100x80'], ['Base plate 100×50 on feet (for servos)', 'plate-100x50-f18'], ['L-bracket for SG90 (turns a servo 90°)', 'bracket-sg90'], ['L-bracket for MG996R', 'bracket-mg996r'], ['Base plate 150×100', 'plate-150x100'], ['Base plate 200×150', 'plate-200x150'],
   ['TT gear motor', 'gearmotor-tt'], ['N20 gear motor', 'gearmotor-n20'], ['Wheel 65 mm (TT)', 'wheel-65'], ['Wheel 43 mm (N20)', 'wheel-43'], ['Ball caster', 'caster-ball'],
   ['4×AA battery holder', 'holder-4aa'], ['2×AA battery holder', 'holder-2aa'],
-  ['Arduino Uno (3D body)', 'elec-uno'], ['L298N motor driver (3D body)', 'elec-l298n'], ['Mini breadboard (3D body)', 'elec-bb-mini'],
 ];
 /** What the AI is told about these part ids. */
 export const KIT_ID_HELP = 'Everyday robot parts are made from ids too: servo-<sg90|mg90s|mg996r|ds3218|rds51150> (rds51150 = the DSSERVO RDS51150 150 kg dual-shaft block servo, 65 × 30 × 48 mm, 163 g, bolted through M2.5 holes in its big faces), and for ANY other servo a custom one: servo-x-<micro|mini|standard|block> optionally followed by -L<length mm>-W<width>-H<height>-T<torque kg·cm>-S<seconds per 60°>-V<volts>-M<grams> (e.g. servo-x-standard-L40-W20-H43-T25-S0.15-V6.8-M60 for a 25 kg·cm servo; leave out any number you do not know; the class sets the ear and screw pattern). Never say a named servo cannot be added: pick the closest class and give the datasheet numbers you know, and say which numbers are from memory so the student can check the box; link-<length mm>[-m2|-m3], bracket-<servo key> (an L-bracket: its foot "foot-1-top/bottom" takes a servo horn, its upright "up-1-out" and "up-2-out" take a servo\'s "ear-1-bottom" and "ear-2-bottom", which turns that servo\'s shaft 90° from the first: yaw then pitch), plate-<width>x<length>[-f<feet height mm>] (mm; with feet it has an opening so a servo body hangs through, e.g. plate-100x80-f18), wheel-<diameter mm>[-b<bore mm>], gearmotor-<tt|n20>, caster-ball, holder-<2|4>aa. A servo\'s output hole is "horn-screw" (an M2 or M3 hole on the shaft); a link has holes "hole-1-top/bottom" … "hole-3-*"; a plate has a grid of "h<i>-<j>-top/bottom" holes and, in the middle, servo mounting holes "sv-sg90-1-top"/"sv-sg90-2-top" (and "sv-mg996r-*"): screw a servo down by joining its "ear-1-bottom" to the first and the second joins by itself; a link of 52 mm or more has "pair-1"/"pair-2" holes beside its end holes for the same; a wheel\'s bore is "bore-in"/"bore-out"; a gear motor\'s shafts are "shaft-left"/"shaft-right" and its screws "mount-1-*".';

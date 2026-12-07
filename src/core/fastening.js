@@ -17,7 +17,7 @@ export const isScrew = id => !!FASTENER[id]?.screw;
 /** What a mate is fastened with unless the student chose something else. */
 export const defaultFastener = ({ shaft = false } = {}) => (shaft ? 'press' : 'screw');
 
-const ROLE = { motor: 'motor', battery: 'battery', board: 'electronics', fcwing: 'electronics', rx: 'electronics', camera: 'camera', prop: 'prop', standoff: 'frame part', frame: 'frame part', edf: 'motor', antenna: 'light part', gearmotor: 'motor', controller: 'electronics', driver: 'electronics', breadboard: 'light part', holder: 'battery', wheel: 'prop', caster: 'frame part', plate: 'frame part' };
+const ROLE = { motor: 'motor', battery: 'battery', board: 'electronics', fcwing: 'electronics', rx: 'electronics', camera: 'camera', prop: 'prop', standoff: 'frame part', frame: 'frame part', edf: 'motor', antenna: 'light part', gearmotor: 'motor', module: 'electronics', holder: 'battery', wheel: 'prop', caster: 'frame part', plate: 'frame part' };
 /** Part kind (the drone part kind, or a kit kind such as 'servo') → the role the verdict talks about. */
 export const roleOf = kind => ROLE[kind] || (kind === 'servo' ? 'motor' : 'part');
 
