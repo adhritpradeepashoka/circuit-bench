@@ -464,15 +464,17 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
   toolbarEl.prepend(fromCircuitBtn, el('span', { className: 'asm-tsep' }));
   // opening Circuit + 3D with an empty 3D scene builds the whole model from the circuit, so the circuit and the robot start out as one thing
+  let autoBusy = false;
   addEventListener('cb-stage', e => {
-    if (e.detail !== 'together') return;
-    setTimeout(async () => {
+    if (e.detail !== 'together' || autoBusy) return; autoBusy = true;
+    (async () => {
       try {
-        if (asm.instances.length || !circuitHasBodies()) return;
+        for (let k = 0; k < 40 && restoredFor !== sceneKey(); k++) await new Promise(r => setTimeout(r, 250));                 // wait for the saved scene to load: only an empty scene is built
+        if (restoredFor !== sceneKey() || asm.instances.length || !circuitHasBodies()) return;
         const plan = planFromCircuit(circuitParts(), sceneFacts()); if (!plan?.actions.length) return;
         const out = await ai.run(plan.actions); bsay(plan.explanation, !out.done); renderLink(); fitScene();
-      } catch { /* the button does the same by hand */ }
-    }, 600);
+      } catch { /* the button does the same by hand */ } finally { autoBusy = false; }
+    })();
   });
   editor.on?.('change', () => { renderLink(); paintEmpty(); });
   // pick a part in the circuit and its body lights up here; pick a body here and its part is picked in the circuit (the two views of one robot)
@@ -649,10 +651,12 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   function redo() { if (!future.length) return; history.push(asm.snapshot()); asm.restore(future.pop()); applyScene(); }
   function save() { try { localStorage.setItem(sceneKey(), JSON.stringify({ parts: asm.instances.map(i => ({ part: i.part.id, T: i.T, ...(i.noSnap ? { noSnap: true } : {}), ...(i.part.frames.some(f => f.custom) ? { spots: i.part.frames.filter(f => f.custom).map(f => ({ id: f.id, pos: f.pos, dir: f.dir, custom: true })) } : {}) })), mates: asm.mates.map(m => ({ a: asm.instances.findIndex(i => i.id === m.a.inst), af: m.a.frame, b: asm.instances.findIndex(i => i.id === m.b.inst), bf: m.b.frame, screw: m.screw, angle: m.angle, min: m.min, max: m.max, fixed: m.fixed, ...(m.fasten ? { fasten: m.fasten } : {}) })), anchor: anchorId && asm.instances.findIndex(i => i.id === anchorId) })); try { dispatchEvent(new CustomEvent('cb-scene-saved', { detail: sceneKey().split(':').pop() })); } catch { /* no window (tests) */ } } catch { /* unsaved is fine */ } }
   /** A saved scene that cannot be opened is set aside (kept, never deleted) and the project opens empty, instead of failing every time it is opened. */
+  let restoredFor = null;                                                      // the project whose saved 3D scene has been loaded, so nothing is built before that and doubled up
   async function restoreSaved() {
     const key = sceneKey();
-    try { await restoreSavedRaw(); }
+    try { await restoreSavedRaw(); restoredFor = key; }
     catch (err) {
+      restoredFor = key;
       let raw = null; try { raw = localStorage.getItem(key); } catch { /* blocked */ }
       if (raw) { try { localStorage.setItem(`circuitbench:quarantine:${Date.now()}:${key}`, raw); localStorage.removeItem(key); } catch { /* full */ } }
       window.__cbBoot?.report?.(err?.message || String(err), err?.stack, 'scene restore');
