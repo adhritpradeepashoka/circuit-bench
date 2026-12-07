@@ -1556,3 +1556,46 @@ body.tile .hint-card, body.split .hint-card, body.split-v .hint-card { display: 
 .asm-link[hidden] { display: none; }
 .asm-link-row { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; }
 .asm-link-row .asm-dot { margin-top: 4px; }
+
+/* ── Assemble / Circuit + 3D: the pane adapts to the room it is given ─────────────────────────────────────────────── */
+.asm-side { width: clamp(240px, 34%, 350px); gap: 10px; line-height: 1.4; scrollbar-width: thin; }
+.asm-side h4 { margin: 14px 0 2px; padding-top: 10px; border-top: 1px solid var(--line, #d5ddd8); }
+.asm-side h4:first-child { margin-top: 2px; padding-top: 0; border-top: 0; }
+.asm-floating { width: max-content; max-width: max(calc(100% - 138px), 190px); row-gap: 6px; }
+.asm-tool { white-space: nowrap; }
+.asm-narrow .asm-side { width: clamp(220px, 42%, 300px); padding: 10px 11px 16px; font-size: 12.5px; }
+.asm-narrow .asm-floating { max-width: calc(100% - 96px); }
+.asm-narrow .asm-tool { min-width: 30px; height: 30px; padding: 0 8px; font-size: 12.5px; }
+.asm-narrow .viewcube { transform: scale(.72); transform-origin: top right; }
+.asm-narrow .asm-cards { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.asm-narrow .asm-help { font-size: 12px; padding: 6px 12px; }
+.asm-tiny { flex-direction: column; }
+.asm-tiny .asm-stage { flex: 1 1 56%; min-height: 160px; }
+.asm-tiny .asm-side { width: auto; max-height: 44%; flex: none; border-left: 0; border-top: 1px solid var(--line, #d5ddd8); }
+.asm-tiny .viewcube { display: none; }
+.asm-tiny .asm-floating { max-width: calc(100% - 20px); }
+/* the circuit's own tour card and the stage hint must not sit on top of the 3D scene list */
+body.split:not(.split-v) .stage-hint { left: calc(var(--circ, .5) * 50%); max-width: calc(var(--circ, .5) * 100% - 24px); flex-wrap: wrap; }
+
+/* dark "forge" theme: the 3D pages used fixed light-theme greys, which were hard to read on a dark panel */
+:root[data-theme="forge"] .asm-side h4, :root[data-theme="forge"] .asm-field span, :root[data-theme="forge"] .asm-mini span,
+:root[data-theme="forge"] .asm-note, :root[data-theme="forge"] .asm-lbl, :root[data-theme="forge"] .asm-pos,
+:root[data-theme="forge"] .viz-evtitle, :root[data-theme="forge"] .fly-hud span, :root[data-theme="forge"] .fly-minfo,
+:root[data-theme="forge"] .asm-hint { color: var(--muted); }
+:root[data-theme="forge"] .asm-note.warn { color: var(--amber); } :root[data-theme="forge"] .asm-note.bad { color: var(--red); }
+:root[data-theme="forge"] .asm-msg { color: var(--green); } :root[data-theme="forge"] .asm-msg.bad { color: var(--red); }
+:root[data-theme="forge"] .asm-fasten-say { color: var(--text); }
+:root[data-theme="forge"] .asm-inst:hover { background: rgba(255, 255, 255, .06); }
+:root[data-theme="forge"] .asm-inst.on, :root[data-theme="forge"] .asm-sel { border-color: var(--blue); background: var(--blue-soft); }
+:root[data-theme="forge"] .asm-attach, :root[data-theme="forge"] .asm-fasten, :root[data-theme="forge"] .asm-card img,
+:root[data-theme="forge"] .asm-thumb-empty { background: rgba(255, 255, 255, .06); }
+:root[data-theme="forge"] .asm-attach.warn, :root[data-theme="forge"] .asm-fasten.warn { background: var(--amber-soft); }
+:root[data-theme="forge"] .asm-attach.bad, :root[data-theme="forge"] .asm-fasten.bad { background: rgba(255, 107, 125, .14); }
+:root[data-theme="forge"] .asm-dock-search, :root[data-theme="forge"] .asm-builder { background: var(--surface); color: var(--text); }
+:root[data-theme="forge"] .asm-card:hover { border-color: var(--blue); box-shadow: 0 2px 10px rgba(184, 151, 248, .2); }
+:root[data-theme="forge"] .asm-tool.on, :root[data-theme="forge"] .asm-tool-main { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+:root[data-theme="forge"] .asm-tool-main:hover { background: #cdb4ff; }
+:root[data-theme="forge"] .asm-badge { background: rgba(242, 184, 75, .16); color: var(--amber); }
+:root[data-theme="forge"] .asm-badge.ok { background: rgba(95, 215, 160, .16); color: var(--green); }
+:root[data-theme="forge"] .asm-badge.warn { background: rgba(242, 184, 75, .16); color: var(--amber); }
+:root[data-theme="forge"] .asm-badge.bad { background: rgba(255, 107, 125, .16); color: var(--red); }

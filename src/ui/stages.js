@@ -7,6 +7,7 @@ import { mixContext } from '../core/mix-context.js';
 import { activeWorkspace } from '../core/workspaces.js';
 import { getMl, onMl } from '../core/ml-context.js';
 import { groups } from './view-groups.js';
+import { sidePanes } from './side-panes.js';
 
 const HINTS_KEY = 'circuitbench:stage-hints', FREE_KEY = 'circuitbench:free-layout';
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -40,6 +41,7 @@ export function initStages({ editor, split }) {
     split.layout({ circ: stage.circ, panes: want.map(p => p[0]), ratio: stage.ratio });
     for (const [n, g] of groups) if (g.isOpen() && !want.some(p => p[0] === n)) g.close();
     for (const [g, v] of want) groups.get(g)?.open(v);
+    if (stage.compact && innerWidth < 1600) { try { sidePanes().close('parts'); } catch { /* the side column stays as it is */ } }       // two views side by side need the room: the Parts column is one click away on the rail
     paint(); showHint(stage);
   }
 
