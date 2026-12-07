@@ -463,6 +463,17 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     for (const r of rows) linkEl.append(el('div', { className: 'asm-link-row' }, el('span', { className: `asm-dot ${r.state === 'on' ? 'ok' : r.state === 'none' ? '' : 'warn'}` }), el('span', { textContent: r.text })));
   }
   toolbarEl.prepend(fromCircuitBtn, el('span', { className: 'asm-tsep' }));
+  // opening Circuit + 3D with an empty 3D scene builds the whole model from the circuit, so the circuit and the robot start out as one thing
+  addEventListener('cb-stage', e => {
+    if (e.detail !== 'together') return;
+    setTimeout(async () => {
+      try {
+        if (asm.instances.length || !circuitHasBodies()) return;
+        const plan = planFromCircuit(circuitParts(), sceneFacts()); if (!plan?.actions.length) return;
+        const out = await ai.run(plan.actions); bsay(plan.explanation, !out.done); renderLink(); fitScene();
+      } catch { /* the button does the same by hand */ }
+    }, 600);
+  });
   editor.on?.('change', () => { renderLink(); paintEmpty(); });
   // pick a part in the circuit and its body lights up here; pick a body here and its part is picked in the circuit (the two views of one robot)
   let linking = false;
