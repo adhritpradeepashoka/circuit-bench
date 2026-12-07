@@ -423,6 +423,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   const colourOf = inst => PALETTE[(parseInt(String(inst.id).split('#')[1], 10) - 1 + PALETTE.length) % PALETTE.length];
   const group = new Set(), groupBoxes = []; let boxMode = true;
   let anchorId = null, selected = null, drag = null, snapShow = null, attached = false, history = [], future = [], thumbs = new Map(), tip = null, xray = false, checkOn = false, joinMode = false, joinFirst = null, hoverInst = null, spotMode = false;
+  const linkEl = el('div', { className: 'asm-link', id: 'asmLink', hidden: true });
   const cards = el('div', { className: 'asm-cards', id: 'asmCards' }), selBox = el('div', { className: 'asm-sel', id: 'asmSel', hidden: true }), instList = el('div', { className: 'asm-insts', id: 'asmInst' }), mateList = el('div', { className: 'asm-lib', id: 'asmMates' }), bomEl = el('div', { className: 'asm-note', id: 'asmBom' }), bomBtn = el('button', { type: 'button', className: 'asm-btn', id: 'asmBomExport', textContent: 'Export parts list (CSV)', hidden: true }), droneEl = el('div', { className: 'asm-drone', id: 'asmDrone', hidden: true });
   const bnote = el('p', { className: 'asm-msg', id: 'asmBuildMsg', role: 'status' }), probEl = el('div', { className: 'asm-problems', id: 'asmProblems', hidden: true });
   buildBox.append(
@@ -453,7 +454,6 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     if (!plan.actions.length) return bsay(plan.explanation);
     const out = await ai.run(plan.actions); bsay(`${plan.explanation}${out.warnings.length ? ` ${out.warnings[0]}` : ''}`, !out.done); renderLink();
   }, 'asmFromCircuit'); fromCircuitBtn.classList.add('asm-tool-main');
-  const linkEl = el('div', { className: 'asm-link', id: 'asmLink', hidden: true });
   function renderLink() {
     const has = circuitHasBodies(); fromCircuitBtn.hidden = !has; const rows = linkReport(circuitParts(), sceneFacts());
     linkEl.hidden = !rows.length; linkEl.replaceChildren(); if (!rows.length) return;
@@ -587,7 +587,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
       bar.append(sw, ch); cards.append(bar);
     }
     let list = everyPart().filter(p => !q || `${p.name} ${p.category || ''} ${p.id}`.toLowerCase().includes(q));
-    if (want) { const at = p => { const i = want.indexOf(p.id); return i < 0 ? (p.generated ? 999 : 500) : i; };      // this robot's own parts first, then the student's saved and built-in parts (they used to jump to the top) list = list.filter(p => at(p) !== 999).sort((a, b) => at(a) - at(b)); const seen = [...new Set(list.map(p => p.category))]; list.sort((a, b) => seen.indexOf(a.category) - seen.indexOf(b.category)); }      // (the person's own saved parts stay at the top)
+    if (want) { const at = p => { const i = want.indexOf(p.id); return i < 0 ? (p.generated ? 999 : 500) : i; }; list = list.filter(p => at(p) !== 999).sort((a, b) => at(a) - at(b)); const seen = [...new Set(list.map(p => p.category))]; list.sort((a, b) => seen.indexOf(a.category) - seen.indexOf(b.category)); }      // (the person's own saved parts stay at the top)
     for (const p of list) {
       if (p.category !== group) { group = p.category; cards.append(el('div', { className: 'group-title asm-group', textContent: group || 'Parts' })); }
       const img = thumbs.get(p.id) ? el('img', { src: thumbs.get(p.id), alt: '', draggable: false }) : el('div', { className: 'asm-thumb-empty' });
