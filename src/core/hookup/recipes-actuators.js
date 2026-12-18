@@ -64,7 +64,7 @@ const buzzer = phase(ACTUATOR)((c, { n, type }) => {
   else if (f.level) { s.sample(`tone(${pin}, map(${f.level.expr}, 0, 1023, 200, 2000));`); f.consumed = true; }
   else { s.global('const int NOTES[] = {262, 294, 330, 349, 392, 440, 494, 523};      // C D E F G A B C'); s.tick(400, ['static int i = 0;', `tone(${pin}, NOTES[i], 300);`, 'i = (i + 1) % 8;']); }
   s.title ||= `Buzzer on pin ${pin}: ${f.bool ? 'sounds while ' + f.bool.label + ' is on' : f.level ? 'pitch follows ' + f.level.label : 'plays a scale'}`;
-  c.say(`${h.isNew ? 'Added a' : 'Used the'} buzzer (+ on pin ${pin}, − to GND).`);
+  c.say(`${h.isNew ? 'Added a' : 'Used the'} buzzer (+ on pin ${pin}, − to GND)${f.bool ? `; it sounds only while ${f.bool.label} is on, and is quiet otherwise` : ''}.`);
 });
 
 /* ── LED arrays (bar graph) ──────────────────────────────────────────────────────────────────── */

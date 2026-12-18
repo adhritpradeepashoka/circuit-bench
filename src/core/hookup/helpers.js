@@ -7,8 +7,8 @@ export const phase = n => fn => { fn.phase = n; return fn; };
 export const roleMap = type => PART_DEFS[type]?.spec?.behaviour?.roles || {};
 export { PlanError };
 
-/** Offer a yes/no reading to the actuators (the first source wins). */
-export function offerBool(c, expr, label) { if (!c.signals.bool) c.signals.bool = { expr, label }; }
+/** Offer a yes/no reading to the actuators (the first source wins). `quiet: true` = only for something the person asked to react to it: no LED is added on its own, and `attach()` (code it needs) is written only when something uses it. */
+export function offerBool(c, expr, label, extra = {}) { if (!c.signals.bool) c.signals.bool = { expr, label, ...extra }; }
 /** Offer a 0–1023 reading ("more of the thing → higher"). */
 export function offerLevel(c, expr, label) { if (!c.signals.level) c.signals.level = { expr, label }; }
 

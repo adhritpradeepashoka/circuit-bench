@@ -107,6 +107,9 @@ const mpu = phase(SOURCE)((c, { n }) => {
   s.measure(`int16_t ${ax} = mpuWord(), ${ay} = mpuWord(), ${az} = mpuWord();`);
   s.measure(`float ${roll} = atan2(${ay}, ${az}) * 180.0 / PI;`); s.measure(`float ${pitch} = atan2(-${ax}, sqrt((float)${ay} * ${ay} + (float)${az} * ${az})) * 180.0 / PI;`);
   s.show(`Roll${suffix}`, roll, 0); s.show(`Pitch${suffix}`, pitch, 0);
+  // a yes/no for whatever reacts to the sensor (a buzzer, an LED): is it tilted more than 20 degrees? Offered quietly, so a plain MPU circuit stays as it was.
+  const tiltFn = s.uid('mpuTilted');
+  offerBool(c, `${tiltFn}()`, 'the MPU tilt', { quiet: true, attach: () => s.global(`bool ${tiltFn}() {\n  Wire.beginTransmission(${id});\n  Wire.write(0x3B);\n  Wire.endTransmission(false);\n  Wire.requestFrom(${id}, 6);\n  int16_t x = mpuWord(), y = mpuWord(), z = mpuWord();\n  float r = atan2(y, z) * 180.0 / PI, p = atan2(-x, sqrt((float)y * y + (float)z * z)) * 180.0 / PI;\n  return fabs(r) > 20 || fabs(p) > 20;      // tilted more than 20 degrees either way\n}`) });
   s.title ||= 'MPU-6050: tilt over I²C (roll and pitch in degrees). Right-click the sensor to tilt it.';
   c.say(`${h.isNew ? 'Added an' : 'Used the'} MPU-6050 on the I²C pins${addr === 0x69 ? ' (address 0x69: AD0 to the supply)' : ''}; the sketch prints roll and pitch.`);
 });

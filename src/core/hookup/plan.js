@@ -27,8 +27,9 @@ export function plan(requests, circuit = { parts: [], wires: [] }, opts = {}) {
     });
     jobs.sort((a, b) => (a.fn.phase ?? OTHER) - (b.fn.phase ?? OTHER) || a.order - b.order || a.n - b.n);
     for (const j of jobs) j.fn(c, { n: j.n, count: j.count, color: j.req.color, ohms: j.req.ohms ?? 220, req: j.req, type: j.req.type });
-    // a button / motion sensor with nothing to switch: give it an LED, like the classic circuit
-    if (c.signals.bool && !c.signals.consumed) BY_TYPE.led(c, { n: 0, count: 1, color: null, ohms: 220, type: 'led' });
+    // a button / motion sensor with nothing to switch: give it an LED, like the classic circuit (a tilt reading offered quietly gets none)
+    if (c.signals.bool?.quiet) { if (c.signals.consumed) c.signals.bool.attach?.(); }
+    else if (c.signals.bool && !c.signals.consumed) BY_TYPE.led(c, { n: 0, count: 1, color: null, ohms: 220, type: 'led' });
     for (const fn of c.signals.later) fn();
     for (const u of unknown) { const h = c.part(u.type, { fresh: false }); c.say(`${h.isNew ? 'Added a' : 'Found the'} ${PART_DEFS[u.type].name.replace(/\s*\(.*$/, '')}, but I don't have a ready-made circuit for it yet — wire it by hand (right-click a pin to see what it does).`); }
   } catch (e) {
