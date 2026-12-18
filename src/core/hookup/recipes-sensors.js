@@ -27,9 +27,12 @@ const ldr = phase(SOURCE)((c, { n }) => {
   }, n);
   // brighter should mean "more": the module's AO falls as light rises
   c.signals.level = c.signals.level && c.signals.level.label !== 'light' ? c.signals.level : { expr: `1023 - analogRead(${pin})`, label: 'the light' };
+  const w = c.opts.when;
+  if (w?.kind === 'dark' || w?.kind === 'bright') offerBool(c, `(1023 - analogRead(${pin})) ${w.kind === 'dark' ? '<' : '>'} ${w.kind === 'dark' ? 300 : 700}`, w.kind === 'dark' ? 'the dark' : 'the bright light', { quiet: true });
   c.say(`${h.isNew ? 'Added a' : 'Used the'} photoresistor module (AO on ${pin}); the sketch prints the light level in lux.`);
 });
 
+const s0 = c => c.sketch;
 const ntc = phase(SOURCE)((c, { n }) => {
   const h = c.part('ntc-sensor', { fresh: n > 0 });
   const pin = analogModule(c, h, {
@@ -37,6 +40,11 @@ const ntc = phase(SOURCE)((c, { n }) => {
     convert: (s, v) => { const t = s.uid('tempC'); s.measure(`float ${t} = 1.0 / (1.0 / 298.15 + log((10000.0 * ${v} / max(1, 1023 - ${v})) / 10000.0) / 3950.0) - 273.15;`); s.show('Temp C', t, 1); },
   }, n);
   c.signals.level = { expr: `1023 - analogRead(${pin})`, label: 'the temperature' };
+  const w = c.opts.when;
+  if ((w?.kind === 'hot' || w?.kind === 'cold') && w.value != null) {
+    const fn = s0(c).uid('ntcTempC'), deg = w.value;
+    offerBool(c, `${fn}() ${w.kind === 'hot' ? '>' : '<'} ${deg}`, w.kind === 'hot' ? 'the heat' : 'the cold', { quiet: true, attach: () => s0(c).global(`float ${fn}() {\n  int raw = analogRead(${pin});\n  return 1.0 / (1.0 / 298.15 + log((10000.0 * raw / max(1, 1023 - raw)) / 10000.0) / 3950.0) - 273.15;\n}`) });
+  }
   c.say(`${h.isNew ? 'Added a' : 'Used the'} temperature sensor (OUT on ${pin}); the sketch prints °C.`);
 });
 
@@ -82,6 +90,8 @@ const dht = phase(SOURCE)((c, { n }) => {
   s.measure(`float ${t} = ${d}.readTemperature();`, 2000); s.measure(`float ${hu} = ${d}.readHumidity();`, 2000);
   s.show('Temp C', t, 1); s.show('Humidity %', hu, 0);
   offerLevel(c, `(int)(${d}.readTemperature() * 10)`, 'the temperature');
+  const w = c.opts.when;
+  if ((w?.kind === 'hot' || w?.kind === 'cold') && w.value != null) offerBool(c, `${d}.readTemperature() ${w.kind === 'hot' ? '>' : '<'} ${w.value}`, w.kind === 'hot' ? 'the heat' : 'the cold', { quiet: true });
   s.title ||= `${model}: DATA on pin ${pin}. Right-click the sensor to change the weather.`;
   c.say(`${h.isNew ? 'Added a' : 'Used the'} ${model} (DATA on pin ${pin}); the sketch prints temperature and humidity every 2 s.`);
 });
@@ -107,9 +117,9 @@ const mpu = phase(SOURCE)((c, { n }) => {
   s.measure(`int16_t ${ax} = mpuWord(), ${ay} = mpuWord(), ${az} = mpuWord();`);
   s.measure(`float ${roll} = atan2(${ay}, ${az}) * 180.0 / PI;`); s.measure(`float ${pitch} = atan2(-${ax}, sqrt((float)${ay} * ${ay} + (float)${az} * ${az})) * 180.0 / PI;`);
   s.show(`Roll${suffix}`, roll, 0); s.show(`Pitch${suffix}`, pitch, 0);
-  // a yes/no for whatever reacts to the sensor (a buzzer, an LED): is it tilted more than 20 degrees? Offered quietly, so a plain MPU circuit stays as it was.
-  const tiltFn = s.uid('mpuTilted');
-  offerBool(c, `${tiltFn}()`, 'the MPU tilt', { quiet: true, attach: () => s.global(`bool ${tiltFn}() {\n  Wire.beginTransmission(${id});\n  Wire.write(0x3B);\n  Wire.endTransmission(false);\n  Wire.requestFrom(${id}, 6);\n  int16_t x = mpuWord(), y = mpuWord(), z = mpuWord();\n  float r = atan2(y, z) * 180.0 / PI, p = atan2(-x, sqrt((float)y * y + (float)z * z)) * 180.0 / PI;\n  return fabs(r) > 20 || fabs(p) > 20;      // tilted more than 20 degrees either way\n}`) });
+  // a yes/no for whatever reacts to the sensor (a buzzer, an LED): is it tilted more than 20 degrees (or the number they asked for)? Offered quietly, so a plain MPU circuit stays as it was.
+  const tiltFn = s.uid('mpuTilted'), tiltDeg = c.opts.when?.kind === 'tilt' && c.opts.when.value > 0 ? Math.min(89, Math.round(c.opts.when.value)) : 20;
+  offerBool(c, `${tiltFn}()`, 'the MPU tilt', { quiet: true, attach: () => s.global(`bool ${tiltFn}() {\n  Wire.beginTransmission(${id});\n  Wire.write(0x3B);\n  Wire.endTransmission(false);\n  Wire.requestFrom(${id}, 6);\n  int16_t x = mpuWord(), y = mpuWord(), z = mpuWord();\n  float r = atan2(y, z) * 180.0 / PI, p = atan2(-x, sqrt((float)y * y + (float)z * z)) * 180.0 / PI;\n  return fabs(r) > ${tiltDeg} || fabs(p) > ${tiltDeg};      // tilted more than ${tiltDeg} degrees either way\n}`) });
   s.title ||= 'MPU-6050: tilt over I²C (roll and pitch in degrees). Right-click the sensor to tilt it.';
   c.say(`${h.isNew ? 'Added an' : 'Used the'} MPU-6050 on the I²C pins${addr === 0x69 ? ' (address 0x69: AD0 to the supply)' : ''}; the sketch prints roll and pitch.`);
 });
@@ -148,6 +158,11 @@ const ultrasonic = phase(SOURCE)((c, { n, type }) => {
   s.measure(`float ${cm} = ${us} * 0.0343 / 2;`);
   s.show('Distance cm', cm, 1);
   s.title ||= `${shortName(def)}: TRIG on pin ${trig}, ECHO on pin ${echo}. Right-click the sensor to move the "object".`;
+  const w = c.opts.when;
+  if (w?.kind === 'near' || w?.kind === 'far') {
+    const fn = s.uid('distanceNow'), cmv = w.value != null ? Math.round(w.value * 10) / 10 : 20;
+    offerBool(c, `${fn}() ${w.kind === 'near' ? '<' : '>'} ${cmv}`, w.kind === 'near' ? 'something close' : 'something far', { quiet: true, attach: () => s.global(`float ${fn}() {\n  digitalWrite(${trig}, LOW);\n  delayMicroseconds(2);\n  digitalWrite(${trig}, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(${trig}, LOW);\n  long us = pulseIn(${echo}, HIGH, 30000);\n  return us == 0 ? 400 : us * 0.0343 / 2;      // nothing heard counts as far away\n}`) });
+  }
   c.say(`${h.isNew ? 'Added an' : 'Used the'} ultrasonic sensor (TRIG on pin ${trig}, ECHO on pin ${echo}); the sketch prints the distance in cm.`);
 });
 

@@ -2,6 +2,7 @@
 // adds the board and the part when they are missing, wires only what is not wired yet, and writes a matching sketch. DOM-free.
 import { makeCircuit, codeFor } from './hookup/intent.js';
 import { matchLearned, instantiate } from './learned.js';
+import { behaviourEdit } from './hookup/behaviour.js';
 
 /** → { actions, code, explanation } | null */
 export function recipeEdit(instruction, circuit = { parts: [], wires: [] }, opts = {}) {
@@ -13,6 +14,10 @@ export function recipeEdit(instruction, circuit = { parts: [], wires: [] }, opts
       if (!r.ok || !r.code) r = null;            // could not build it on this bench: carry on below
       else if (opts.sketchIsCustom) r.explanation += ' The sketch in the editor will be replaced by this one — undo brings it back.';
     }
+  }
+  if (!r) {          // "the buzzer shouldn't keep buzzing, it should only buzz when the MPU tilts": WHEN something happens. Honoured exactly or left to a real AI, never answered with a sketch that ignores it.
+    const b = behaviourEdit(instruction, circuit, opts);
+    if (b !== undefined) return b;
   }
   r ||= makeCircuit(instruction, circuit, opts) || codeFor(instruction, circuit, opts);
   return r ? { actions: r.actions, code: r.code, explanation: r.explanation } : null;

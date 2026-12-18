@@ -49,5 +49,5 @@ export function plan(requests, circuit = { parts: [], wires: [] }, opts = {}) {
     for (let i = 0; i < parts.length; i++) parts[i] = parts[i].replace('; the sketch prints each key you press.', '.').replace('; it shows the readings of the other parts (or the uptime, if there are none).', '.');
     parts.push('The sketch is a four-function calculator: A + , B − , C × , D ÷ , # equals, * clear.');
   }
-  return { ok: true, actions: out.actions, code, explanation: fixArticles(parts.join(' ')), notes: out.notes, checks: out.checks, noChange, pins: out.dirs, informational: !!out.mem.informational, noBoard: !!out.mem.noBoard };
+  return { ok: true, conditionUsed: !!(opts.when && c.signals.bool && c.signals.consumed), actions: out.actions, code, explanation: fixArticles(parts.join(' ')), notes: out.notes, checks: out.checks, noChange, pins: out.dirs, informational: !!out.mem.informational, noBoard: !!out.mem.noBoard };
 }
