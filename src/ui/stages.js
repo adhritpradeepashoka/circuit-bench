@@ -29,7 +29,7 @@ export function initStages({ editor, split }) {
   const done = () => { const c = ctxNow(); return doneStages({ ...progress(), placed: c.hasBody && c.placed.length >= c.channels.length }); };
 
   let announced;
-  const announce = id => { if (id === announced) return; announced = id; try { dispatchEvent(new CustomEvent('cb-stage', { detail: id })); } catch { /* no window (tests) */ } };       // the views adapt to the step (the person shows only what it needs)
+  const announce = id => { if (id === announced) return; announced = id; try { document.body.dataset.stage = id; } catch { /* no window (tests) */ } try { dispatchEvent(new CustomEvent('cb-stage', { detail: id })); } catch { /* no window (tests) */ } };       // the views adapt to the step (the person shows only what it needs)
   /** put a stage on screen */
   function activate(stage) {
     if (stage.locked) return explain(stage);

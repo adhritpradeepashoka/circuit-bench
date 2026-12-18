@@ -463,6 +463,16 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
     for (const r of rows) linkEl.append(el('div', { className: 'asm-link-row' }, el('span', { className: `asm-dot ${r.state === 'on' ? 'ok' : r.state === 'none' ? '' : 'warn'}` }), el('span', { textContent: r.text })));
   }
   toolbarEl.prepend(fromCircuitBtn, el('span', { className: 'asm-tsep' }));
+  // Circuit + 3D (the side-by-side step): the 3D half is a picture of the robot first. Only "Put my circuit on the frame" and "Fit" stay on view; the other tools sit behind "More", and the
+  // panel with the checks and the selected part slides in over the picture from "Details" (and by itself when a part is picked). Every other step keeps the full toolbar and the column.
+  const moreWrap = el('div', { className: 'asm-more' });
+  for (const n of [...toolbarEl.children]) if (!['asmFromCircuit', 'asmFit'].includes(n.id) && !n.classList.contains('asm-tsep')) moreWrap.append(n);
+  const moreBtn = mkBtn('More', 'Selecting, joining and checking tools', () => { moreBtn.classList.toggle('on', pane.classList.toggle('more-open')); }, 'asmMore');
+  const detailsBtn = mkBtn('Details', 'The checks, the parts in the scene and the selected part', () => { detailsBtn.classList.toggle('on', pane.classList.toggle('side-open')); }, 'asmDetails');
+  toolbarEl.append(moreBtn, detailsBtn, moreWrap);
+  stage.addEventListener('pointerdown', () => { pane.classList.remove('more-open'); moreBtn.classList.remove('on'); });
+  addEventListener('cb-stage', () => { pane.classList.remove('more-open', 'side-open'); moreBtn.classList.remove('on'); detailsBtn.classList.remove('on'); });
+  let lastPicked = null;
   // opening Circuit + 3D with an empty 3D scene builds the whole model from the circuit, so the circuit and the robot start out as one thing
   let autoBusy = false;
   addEventListener('cb-stage', e => {
@@ -838,6 +848,7 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   }
   function render() {
     if (view !== 'circuit') syncTop();
+    if (selected !== lastPicked) { lastPicked = selected; if (selected && document.body.dataset.stage === 'together') { pane.classList.add('side-open'); detailsBtn.classList.add('on'); } }
     const t = three; if (!t) return;
     for (const inst of asm.instances) {
       inst.obj.position.fromArray(inst.T.t); inst.obj.quaternion.set(...inst.T.q); inst.obj.updateMatrixWorld(true);
