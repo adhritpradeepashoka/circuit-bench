@@ -39,4 +39,6 @@ export class Sound {
     this.voices.delete(id);
   }
   silence() { for (const id of [...this.voices.keys()]) this.stop(id); }
+  /** Stop every voice whose part is no longer in the circuit (a buzzer deleted while it was sounding). */
+  keepOnly(ids) { const live = new Set(ids); for (const id of [...this.voices.keys()]) if (!live.has(id)) this.stop(id); }
 }

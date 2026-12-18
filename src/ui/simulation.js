@@ -457,6 +457,8 @@ export class Simulation {
   /** Buzzers sound whichever board's tone() is playing on them (every board listens; the loudest wins). */
   animateBuzzers() {
     const r = this.result;
+    this.sound.keepOnly(this.editor.state.parts.map(p => p.id));            // a buzzer deleted while it sounds goes quiet with it
+    for (const id of [...this.pressed]) if (!this.editor.partById(id)) { this.pressed.delete(id); this.lastSig = ''; }      // so does a button deleted while held down
     for (const part of this.editor.state.parts) {
       const def = PART_DEFS[part.type];
       if (!def?.custom || def.spec.behaviour.kind !== 'buzzer') continue;
