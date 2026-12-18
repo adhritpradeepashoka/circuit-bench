@@ -44,7 +44,7 @@ export function readCondition(raw) {
 
 // the sensor that notices each kind of condition, best first
 const SENSOR_FOR = { tilt: ['mpu6050', 'tilt-switch'], motion: ['pir-sensor'], dark: ['ldr-module'], bright: ['ldr-module'], near: ['hc-sr04'], far: ['hc-sr04'], hot: ['dht', 'ntc-sensor'], cold: ['dht', 'ntc-sensor'], pressed: ['pushbutton'] };
-const WORD_FOR = { tilt: 'is tilted', motion: 'it sees motion', dark: 'it is dark', bright: 'it is bright', near: 'something is close', far: 'something is far', hot: 'it is hot', cold: 'it is cold', pressed: 'the button is pressed' };
+const WORD_FOR = { tilt: 'the sensor is tilted', motion: 'it sees motion', dark: 'it is dark', bright: 'it is bright', near: 'something is close', far: 'something is far', hot: 'it is hot', cold: 'it is cold', pressed: 'the button is pressed' };
 const isActuator = t => recipeFor(t)?.phase === ACTUATOR;
 
 /** → undefined when the sentences are not a "only when …" request at all; null when they are but this cannot honour them exactly; else { actions, code, explanation }. */
@@ -66,5 +66,6 @@ export function behaviourEdit(instruction, circuit = { parts: [], wires: [] }, o
   if (!res.ok || !res.code || !res.conditionUsed) return null;          // the sketch would ignore what they asked for: leave it to a real AI
   const extra = opts.sketchIsCustom ? ['The sketch in the editor will be replaced by this one — undo brings it back.'] : [];
   const said = `It reacts only while ${WORD_FOR[when.kind]}${when.value != null ? ` (${when.kind === 'tilt' ? `more than ${when.value}°` : when.kind === 'near' ? `closer than ${when.value} cm` : when.kind === 'far' ? `farther than ${when.value} cm` : `${when.kind === 'cold' ? 'below' : 'above'} ${when.value}°C`})` : ''}, and is off otherwise.`;
-  return { actions: res.actions, code: res.code, explanation: [res.explanation, said, ...extra].filter(Boolean).join(' ') };
+  const already = /only while/.test(res.explanation) && when.value == null;          // the buzzer's own line already says it
+  return { actions: res.actions, code: res.code, explanation: [res.explanation, already ? '' : said, ...extra].filter(Boolean).join(' ') };
 }
