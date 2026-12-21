@@ -5,7 +5,7 @@
 //
 // The button only appears when the host provides a Google OAuth client ID (GOOGLE_CLIENT_ID → /api/config).
 
-import { getToken, getMe, setSession, clearSession, authed } from '../sim/session.mjs';
+import { getToken, getMe, setSession, clearSession, authed, markSignedInBefore } from '../sim/session.mjs';
 import { holdLine } from './live-line.js';
 
 const STORE = 'circuitbench:account';
@@ -34,6 +34,7 @@ export function initAccount({ fetchConfig = () => fetch('/api/config').then(r =>
   const slot = $('accountSlot'), menu = $('accountMenu');
   let user = null, google = null, enabled = false;
   try { user = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { user = null; }
+  if (user) markSignedInBefore();          // already signed in from before this marker existed
 
   const openSettingsFromMenu = () => { menu.hidden = true; $('settingsBtn')?.click(); };
   function paint() {
@@ -65,6 +66,7 @@ export function initAccount({ fetchConfig = () => fetch('/api/config').then(r =>
     if (!u) { status('Google sign-in did not return a usable profile.'); return; }
     user = u;
     try { localStorage.setItem(STORE, JSON.stringify(user)); } catch { /* ignore */ }
+    markSignedInBefore();
     paint(); status(`Signed in as ${user.name || user.email}`);
     serverSignIn(resp.credential);
   }

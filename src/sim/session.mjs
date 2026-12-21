@@ -4,7 +4,11 @@ const TOKEN = 'circuitbench:session', ME = 'circuitbench:me';
 const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
 export const getToken = () => read(TOKEN) || '';
 export function getMe() { try { return JSON.parse(read(ME) || 'null'); } catch { return null; } }
+/** Set once someone has signed in, and never cleared (not by signing out, not by an expired session): the front page uses it to send people who have been here straight to the app. */
+export const SIGNED_IN_BEFORE = 'circuitbench:signed-in-before';
+export const markSignedInBefore = () => { try { localStorage.setItem(SIGNED_IN_BEFORE, '1'); } catch { /* ignore */ } };
 export function setSession(token, me) {
+  if (token || me) markSignedInBefore();
   try { token ? localStorage.setItem(TOKEN, token) : localStorage.removeItem(TOKEN); me ? localStorage.setItem(ME, JSON.stringify(me)) : localStorage.removeItem(ME); } catch { /* ignore */ }
   try { globalThis.dispatchEvent?.(new Event('cb-session')); } catch { /* ignore */ }
 }
