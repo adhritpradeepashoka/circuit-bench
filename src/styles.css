@@ -1613,3 +1613,7 @@ body[data-stage="together"] .asm-pane.side-open .asm-side { transform: none; }
 body[data-stage="together"] .asm-pane.asm-tiny { flex-direction: row; }
 body[data-stage="together"] .asm-pane.asm-tiny .asm-stage { flex: 1 1 100%; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { body[data-stage="together"] .asm-pane .asm-side { transition: none; } }
+
+/* Every view is its own page. When Assembly, Test, the ML tabs, the electrodes or the person is the one thing on screen, nothing that belongs to the circuit may show through:
+   not just the wires, parts and wire editor (above), but also its pin and net tip, its part editors, its hint card, the sim readout and the drone / plane quick-start cards. */
+body:is(.robot-asm, .ml-view, .viz-view, .body-view):not(.split) :is(#tip, #hintCard, #simTray, .part-editor, .drone-start, .plane-card) { display: none !important; }
