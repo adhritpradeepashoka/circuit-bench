@@ -78,14 +78,18 @@ export function initAssembly({ editor, projects = null, circuitServos = null, ci
   for (const [id, label] of [['circuit', 'Circuit'], ['assembly', 'Assembly'], ['test', 'Test']]) { tabBtn[id] = el('button', { type: 'button', textContent: label, id: `tab-${id}` }); if (id === 'circuit') tabBtn[id].dataset.circuitTab = '1'; tabs.append(tabBtn[id]); }
   const sepAfter = el('span', { className: 'sep', hidden: true });
   toolbar.prepend(tabs, sepAfter);
-  // Robotics starts with no circuit at all (no Arduino, no breadboard, no wiring): just Assembly and Test. A switch at the top right brings wiring back; a teacher can take the switch away.
+  // Robotics has the circuit on by default. The switch at the top right turns wiring off (just Assembly and Test, no circuit steps); a teacher can take the switch away.
   const WIRING_KEY = 'circuitbench:robot-wiring';
-  const wiringStored = () => { try { return localStorage.getItem(WIRING_KEY) === '1'; } catch { return false; } };
+  const wiringStored = () => { try { return localStorage.getItem(WIRING_KEY) !== '0'; } catch { return true; } };       // on unless someone turned it off
   const wiringOn = () => (activeWorkspace().mix || wiringStored()) && !offFeatures().includes('wiring');           // a mixed project is about the circuit as much as the robot
   const wiringBtn = el('button', { type: 'button', id: 'robWiringToggle', className: 'wiring-toggle', hidden: true, title: 'Wiring: build the electronics (an Arduino, a breadboard and wires) for this robot. Off = only the 3D build and the physics test, with no circuit to set up.' });
   toolbar.append(wiringBtn);
   const paintWiring = () => { const on = wiringOn(); wiringBtn.hidden = !activeWorkspace().robotics || !!activeWorkspace().mix; wiringBtn.textContent = `Wiring: ${on ? 'on' : 'off'}`; wiringBtn.setAttribute('aria-pressed', String(on)); wiringBtn.classList.toggle('on', on); tabBtn.circuit.hidden = !on; };
-  wiringBtn.addEventListener('click', () => { try { localStorage.setItem(WIRING_KEY, wiringOn() ? '0' : '1'); } catch { /* ignore */ } paintWiring(); if (!wiringOn() && view === 'circuit') show('assembly'); });
+  wiringBtn.addEventListener('click', () => {
+    try { localStorage.setItem(WIRING_KEY, wiringOn() ? '0' : '1'); } catch { /* ignore */ }
+    paintWiring(); if (!wiringOn() && view === 'circuit') show('assembly');
+    try { dispatchEvent(new CustomEvent('cb-wiring', { detail: wiringOn() })); } catch { /* no window (tests) */ }       // the stage bar drops or brings back the circuit steps
+  });
 
   const draft = new PartDraft(); let mode = 'build';
   const pane = el('div', { className: 'asm-pane', hidden: true });

@@ -34,7 +34,8 @@ export function resolveStages(ctx = {}, avail = {}, progress = {}) {
     { id: 'train', label: 'Teach it', circ: false, panes: [['ml', 'train']], hint: 'Record examples from the board for each class, then press Train.' },
     { id: 'try', label: 'Try it', circ: true, ratio: 0.45, panes: [['ml', 'run']], hint: 'Press Run in the circuit and watch the model’s answer.' },
     L({ id: 'inside', label: 'See inside', circ: false, panes: [['ml', 'viz']], hint: 'The network’s neurons light up as it decides.' }, !trained && NEED_MODEL));
-  return S;
+  // Robotics with Wiring switched off is only the 3D build and the physics test: no circuit step at all
+  return avail.wiring === false && avail.robotics ? S.filter(x => x.id !== 'build' && x.id !== 'together') : S;
 }
 
 /**

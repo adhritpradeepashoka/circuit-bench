@@ -62,3 +62,11 @@ test('stages: the next step follows the project, and points back to Build when s
   assert.equal(nextStep(resolveStages({}, { robotics: true }), new Set()), null, 'a plain robot has no steps to nag about');
   assert.equal([...doneStages({ placed: true })].join(), 'electrodes');
 });
+
+test('Robotics with Wiring off has no circuit steps; with it on (the default) it has them', () => {
+  const ids = a => a.map(s => s.id).join();
+  assert.equal(ids(resolveStages({}, { robotics: true })), 'build,assemble,together,test');
+  assert.equal(ids(resolveStages({}, { robotics: true, wiring: true })), 'build,assemble,together,test');
+  assert.equal(ids(resolveStages({}, { robotics: true, wiring: false })), 'assemble,test');
+  assert.equal(ids(resolveStages({}, { wiring: false })), 'build', 'a plain circuit project is not affected');
+});

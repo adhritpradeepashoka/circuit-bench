@@ -8,6 +8,7 @@ import { activeWorkspace } from '../core/workspaces.js';
 import { getMl, onMl } from '../core/ml-context.js';
 import { groups } from './view-groups.js';
 import { sidePanes } from './side-panes.js';
+import { offFeatures } from './features.js';
 
 const HINTS_KEY = 'circuitbench:stage-hints', FREE_KEY = 'circuitbench:free-layout';
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -24,7 +25,8 @@ export function initStages({ editor, split }) {
   const narrow = globalThis.matchMedia?.('(max-width: 860px)');
 
   const ctxNow = () => mixContext(editor.state.parts, activeWorkspace());
-  const avail = () => ({ ml: !!groups.get('ml')?.available(), robotics: !!groups.get('assembly')?.available(), viz: !!groups.get('viz')?.available() });
+  const wiringOn = () => { const w = activeWorkspace(); if (!w.robotics || w.mix) return true; try { return localStorage.getItem('circuitbench:robot-wiring') !== '0' && !offFeatures().includes('wiring'); } catch { return true; } };
+  const avail = () => ({ ml: !!groups.get('ml')?.available(), robotics: !!groups.get('assembly')?.available(), viz: !!groups.get('viz')?.available(), wiring: wiringOn() });
   const progress = () => { const m = getMl(); return { samples: m.dataset?.samples.length || 0, model: !!m.model }; };
   const done = () => { const c = ctxNow(); return doneStages({ ...progress(), placed: c.hasBody && c.placed.length >= c.channels.length }); };
 
@@ -84,6 +86,10 @@ export function initStages({ editor, split }) {
     if (s !== stages.map(x => x.id).join()) { stages = next; sig = ''; } else stages = next.map((x, i) => x);
     paint();
   }
+  addEventListener('cb-wiring', () => {       // the Wiring switch: the circuit steps go away or come back, and a view that no longer exists is left
+    const was = split.current(); refresh();
+    if (!matchStage(stages, was) && stages.length) { const go = stages.find(x => !x.locked && x.id === 'assemble') || stages.find(x => !x.locked); if (go) activate(go); }
+  });
   addEventListener('cb-goto-stage', e => { const s = stages.find(x => x.id === e.detail); if (s) activate(s); });
   free.addEventListener('click', () => { isFree = !isFree; store(FREE_KEY, isFree); sig = ''; paint(); });
   editor.on('change', refresh); editor.on('workspace', refresh); editor.on('catalog', refresh); onMl(() => refresh());
