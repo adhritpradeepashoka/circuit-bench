@@ -987,6 +987,19 @@ test('ui: Fix with AI on the tiny model, with an error that is not a missing sem
   assert.equal(code.source, before);
 });
 
+test('ui: Ctrl+Enter runs the circuit even with the cursor in the code editor, and adds no new line there', () => {
+  const { w, editor } = boot();
+  const doc = w.document; let runs = 0; editor.on('toggle-run', () => { runs++; });
+  const area = doc.getElementById('codeInput'); area.focus?.();
+  const ev = new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
+  area.dispatchEvent(ev);
+  assert.equal(runs, 1, 'Run toggled');
+  assert.equal(ev.defaultPrevented, true, 'no newline typed');
+  const plain = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  area.dispatchEvent(plain); assert.equal(runs, 1, 'a plain Enter in the editor is just a new line');
+  const ser = doc.getElementById('serialInput'); if (ser) { ser.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); assert.equal(runs, 1, 'in the serial box it does not start the sim'); }
+});
+
 const flush = () => new Promise(r => setTimeout(r, 5));
 
 test('ui: the sidebar is a stack of closable panes — open AI shares the column with Parts, close one and the other fills it, close both and a rail brings them back', () => {

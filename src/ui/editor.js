@@ -965,11 +965,11 @@ export class Editor {
   /* keyboard */
   onKey(e) {
     if (this.otherTab(e)) return;       // the Assembly, Visualizer and ML tabs have their own keys: Delete / Ctrl+Z there must never touch the circuit underneath; the Assembly and Test tabs have their own keys: Delete / Ctrl+Z there must never touch the circuit underneath
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.target.matches?.('input')) { e.preventDefault(); this.emit('toggle-run'); return; }          // Run, even with the cursor in the code editor or a text box (the Run button advertises it); it must not type a new line there
     if (e.target.matches?.('input:not([type=color]):not([type=checkbox]):not([type=range]), select, textarea, [contenteditable]')) return;   // a colour picker or tick box is not typing
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && k === 'y') { e.preventDefault(); this.redo(); }
-    else if (mod && k === 'enter') { e.preventDefault(); this.emit('toggle-run'); }
     else if (mod && k === 'c') { e.preventDefault(); this.copySelection(); }
     else if (mod && k === 'x') { e.preventDefault(); if (this.copySelection(true)) this.deleteSelected(); }
     else if (mod && k === 'v') { e.preventDefault(); this.paste(); }

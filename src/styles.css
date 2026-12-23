@@ -281,7 +281,7 @@ button { cursor: pointer; }
 .code-hl .c { color: #6f8a7b; font-style: normal; }
 .code-hl .k { color: #f0a35c; font-style: normal; }
 .code-hl .f { color: #7cc4ff; font-style: normal; }
-.code-hl .n { color: #d6b6ff; font-style: normal; }
+.code-hl .n { color: #d6b6ff; font-style: normal; font-size: inherit; font-weight: inherit; }
 .code-hl .p { color: #c9a0dc; font-style: normal; }
 .code-error { flex: none; padding: 7px 14px; border: 0; border-top: 1px solid #5a2622; background: #3a1c1a; color: #ffb4ad; text-align: left; font-family: var(--mono); font-size: 12px; }
 .code-error[hidden] { display: none; }
@@ -891,7 +891,7 @@ html[data-off~="themes"] #themeList, html[data-off~="themes"] #themeCustom { dis
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
 .tile { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.05); }
 .tile.locked { opacity: .55; } .tile.st-returned { border-color: #d33; } .tile.st-done, .tile.st-submitted { border-color: #2fa66a; }
-.tile-top { display: flex; align-items: center; justify-content: space-between; } .tile .n { font-weight: 800; font-size: 22px; color: var(--muted); }
+.tile-top { display: flex; align-items: center; justify-content: space-between; } .tile-top .n { font-weight: 800; font-size: 22px; color: var(--muted); }
 .tile-title { font-size: 16px; } .tile .goal { font-size: 13px; color: var(--muted); } .tile .uses { font-size: 12px; color: var(--muted); }
 .tile .note { font-size: 12.5px; background: #fff3c4; color: #5a4600; padding: 6px 9px; border-radius: 8px; }
 .tile-act { margin-top: auto; padding-top: 8px; }
@@ -1617,3 +1617,33 @@ body[data-stage="together"] .asm-pane.asm-tiny .asm-stage { flex: 1 1 100%; min-
 /* Every view is its own page. When Assembly, Test, the ML tabs, the electrodes or the person is the one thing on screen, nothing that belongs to the circuit may show through:
    not just the wires, parts and wire editor (above), but also its pin and net tip, its part editors, its hint card, the sim readout and the drone / plane quick-start cards. */
 body:is(.robot-asm, .ml-view, .viz-view, .body-view):not(.split) :is(#tip, #hintCard, #simTray, .part-editor, .drone-start, .plane-card) { display: none !important; }
+
+/* ── phones (up to 640 px wide) ──────────────────────────────────────────────────────────────────────────────────────
+   The top bar no longer scrolls sideways with two buttons pinned over the rest (that hid Code and File and covered Run): it wraps into two
+   rows. Row 1 is what you reach for most: menu mark, project, Run, Ask AI, Settings. Row 2: Code, File, Resource packs, Community, Feedback, account. */
+@media (max-width: 640px) {
+  .app { grid-template-rows: auto minmax(0, 1fr); }
+  .topbar { flex-wrap: wrap; overflow: visible; height: auto; padding: 6px 10px; gap: 6px; align-content: center; }
+  .topbar::before { content: ''; order: 6; flex: 1 0 100%; height: 0; }
+  .topbar > *, .topbar .project-menu { flex: none; }
+  .brand { order: 1; min-width: 0; }
+  .project-btn { order: 2; flex: 1 1 0; min-width: 0; max-width: none; }
+  .run { order: 3; }
+  .topbar > #aiBtn { order: 4; position: static; box-shadow: none; }
+  .topbar > #settingsBtn { order: 5; position: static; box-shadow: none; }
+  .topbar > #codeToggle { order: 7; }
+  .topbar > .project-menu { order: 8; margin-left: 0; }
+  .topbar > #workspacesBtn { order: 9; } .topbar > #communityBtn { order: 10; } .topbar > #feedbackBtn { order: 11; } .topbar > .account { order: 12; }
+  .topbar .menu { position: absolute; top: calc(100% + 6px); left: 0; right: auto; max-width: calc(100vw - 20px); }
+  .topbar .account-menu { left: auto; right: 0; }
+  .topbar > #workspacesBtn, .topbar > #communityBtn, .topbar > #feedbackBtn { padding: 6px 8px; font-size: 12px; }
+
+  /* the welcome screen: the brand and "Open the bench" share the first row, the way back and the account chip the second */
+  .start-head { flex-wrap: wrap; padding: 10px 14px; gap: 8px 10px; }
+  .start-brand { order: 1; flex: 1 1 auto; min-width: 0; }
+  #startEnter { order: 2; flex: none; }
+  .start-home { order: 3; flex: none; }
+  .start-account { order: 4; flex: 1 1 0; min-width: 0; overflow: hidden; }
+  .start-account > * { max-width: 100%; }
+  .start-hero, .start-hero { grid-template-columns: minmax(0, 1fr); }
+}
