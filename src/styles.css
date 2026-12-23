@@ -1650,3 +1650,9 @@ body:is(.robot-asm, .ml-view, .viz-view, .body-view):not(.split) :is(#tip, #hint
   .start-account > * { max-width: 100%; }
   .start-hero, .start-hero { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 640px) {          /* the code editor's button row wraps instead of widening the page (its close button used to spill into the AI panel) */
+  .code-dock { min-width: 0; max-width: 100vw; overflow: hidden; }
+  .code-head { height: auto; min-height: 36px; flex-wrap: wrap; padding: 4px 8px; gap: 4px 8px; }
+  .code-head > * { min-width: 0; }
+  .code-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+}
