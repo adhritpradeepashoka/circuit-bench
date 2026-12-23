@@ -970,6 +970,23 @@ test('ui: a failed compile offers "✨ Fix with AI" — it opens the AI panel an
   assert.equal(code.lastBuild.stale, true, 'editing after a compile marks the result stale');
 });
 
+test('ui: Fix with AI on the tiny model, with an error that is not a missing semicolon, says so and changes nothing (it must not press the Compile button)', async () => {
+  const bad = async () => ({ ok: false, diagnostics: [{ severity: 'error', file: 'sketch.ino', line: 2, message: "'BAD' was not declared in this scope" }], output: "sketch.ino:2:3: error: 'BAD' was not declared in this scope" });
+  const { w, editor, sim, code } = boot(bad);
+  const doc = w.document; w.__lab.initAiPanel(editor, code, sim);
+  code.source = 'void setup(){\n  BAD();\n}\nvoid loop(){}\n';
+  await code.compile();
+  const before = code.source; let compiles = 0; doc.getElementById('codeCompile')?.addEventListener('click', () => { compiles++; });
+  doc.getElementById('aiFixCompile').click();
+  await new Promise(r => setTimeout(r, 20));
+  const last = [...doc.querySelectorAll('#aiLog .msg.ai .msg-text')].pop()?.textContent || '';
+  assert.match(last, /changed nothing/);
+  assert.match(last, /'BAD' was not declared/);
+  assert.doesNotMatch(last, /Started compiling/);
+  assert.equal(compiles, 0, 'no button was pressed');
+  assert.equal(code.source, before);
+});
+
 const flush = () => new Promise(r => setTimeout(r, 5));
 
 test('ui: the sidebar is a stack of closable panes — open AI shares the column with Parts, close one and the other fills it, close both and a rail brings them back', () => {

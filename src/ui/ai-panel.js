@@ -386,11 +386,13 @@ export function initAiPanel(editor, code, sim = null) {
     }
   }
 
+  let fixingNext = null;          // set by "Fix with AI": the next send is a compile-error fix, so no button or bench rule may answer it ("compile" is also a button)
   const approvedAi = new Set();          // requests the person agreed to send to the AI after the tiny model gave up
   async function send() {
     const text = promptEl.value.replace(/<\/?(?:img|script|svg|iframe|style|object|embed|link|meta|body|html|div|span|input|button|form)\b[^>]*>|<\/?[abiup]>|<br\s*\/?>/gi, ' ').replace(/[ \t]{2,}/g, ' ').trim();      // pasted-in markup is noise to the assistant (the chat itself never renders it as HTML)
     if (!text) return;
     if (busy) return setStatus('Wait for the current reply first.');
+    const fixing = fixingNext; fixingNext = null;
     { const offer = globalThis.cbBeforeAi?.(); if (offer) try { if (await offer) refreshKeyUi(); } catch { /* the question is a convenience */ } }
     // Tier 1: plainly worded edits are answered instantly by rules. Tier 2: the CircuitBench tiny model (2.5 MB, in-page, no GPU) understands
     // looser wording and politely declines what is outside the bench. Anything either is unsure about goes on to the chosen AI.
@@ -410,15 +412,15 @@ export function initAiPanel(editor, code, sim = null) {
       return u ? (u.kind === 'off' ? { actions: [], code: null, explanation: u.explanation, kind: 'off' } : { ...u, viaModel: true }) : null;
     };
     const solveStep = async (step, circ) => (looksLikeAppRequest(step) ? null : recipeEdit(step, circ, { sketchIsCustom: isCustomSketch(code.source), learned: learnedRecipes() }) || quickEdit(step, circ)) || (globalThis.VLAB_NO_TINY ? null : await modelStep(step, circ).catch(() => null));
-    const appAsk = looksLikeAppRequest(text);      // about the app itself, not about parts: the part rules would misread it
-    let quick = in3d || appAsk ? null : quickPlane(text, editor.exportProject()) || quickDrone(text, editor.exportProject()) || recipeEdit(text, editor.exportProject(), { sketchIsCustom: isCustomSketch(code.source), learned: learnedRecipes() }), tinyMs = 0;
-    const multi = !quick && !in3d && !!splitSteps(text);
+    const appAsk = !fixing && looksLikeAppRequest(text);      // about the app itself, not about parts: the part rules would misread it
+    let quick = in3d || appAsk || fixing ? null : quickPlane(text, editor.exportProject()) || quickDrone(text, editor.exportProject()) || recipeEdit(text, editor.exportProject(), { sketchIsCustom: isCustomSketch(code.source), learned: learnedRecipes() }), tinyMs = 0;
+    const multi = !quick && !in3d && !fixing && !!splitSteps(text);
     if (multi) {        // "add a servo and connect it to pin 9": step by step, all on this device. If any step is not understood the whole request goes on untouched: no half answers.
       const t0 = Date.now();
       try { quick = await solveSteps(text, editor.exportProject(), solveStep); } catch { quick = null; }
       tinyMs = Date.now() - t0;
-    } else if (!quick && !in3d && !appAsk) quick = quickEdit(text, editor.exportProject());
-    if (!quick && !in3d && !multi && !globalThis.VLAB_NO_TINY) {
+    } else if (!quick && !in3d && !appAsk && !fixing) quick = quickEdit(text, editor.exportProject());
+    if (!quick && !in3d && !multi && !fixing && !globalThis.VLAB_NO_TINY) {
       try {
         const t0 = Date.now(), u = await modelStep(text, editor.exportProject());
         if (u) quick = u;
@@ -433,7 +435,7 @@ export function initAiPanel(editor, code, sim = null) {
         if (ops.length) proposals.set(m3.id, { assemblyOps: ops }); messages.push(m3); saveChat(); render(); return;
       }
     }
-    if (!quick && tinyOn() && !looksRelevant(text) && !appAsk) {          // nothing about the bench in it: one plain line, no guessing
+    if (!quick && tinyOn() && !fixing && !looksRelevant(text) && !appAsk) {          // nothing about the bench in it: one plain line, no guessing
       messages.push({ id: ++seq, role: 'user', text }); promptEl.value = ''; autosize();
       messages.push({ id: ++seq, role: 'assistant', text: NOT_RELEVANT });
       saveChat(); render(); return;
@@ -453,6 +455,10 @@ export function initAiPanel(editor, code, sim = null) {
     }
     if (!quick && tinyOn() && !approvedNow) {          // the tiny model is the chosen AI: nothing else to hand the request to
       messages.push({ id: ++seq, role: 'user', text }); promptEl.value = ''; autosize();
+      if (fixing) {
+        messages.push({ id: ++seq, role: 'assistant', text: `The compiler stopped with ${fixing.count} error${fixing.count === 1 ? '' : 's'} (first: ${fixing.first}). The tiny model only fixes simple slips like a missing semicolon, and this is not one, so I have changed nothing. To get a fix, switch the AI (the "Tiny model" tab or the menu at the bottom of this chat) to ${hasHostedAi() ? '"Included" (free with your account)' : 'an AI with your own free key (Settings → AI; Gemini and Groq both have free keys)'} and press Fix with AI again.` });
+        saveChat(); render(); return;
+      }
       messages.push({ id: ++seq, role: 'assistant', text: `${looksLikeQuestion(text) ? "The tiny model makes small bench edits, it doesn't answer questions. To get an answer, switch the AI" : "The tiny model only does small bench edits — it can't write a sketch or build a whole project like that. To get one, switch the AI"} (the "Tiny model" tab or the menu at the bottom of this chat) to ${hasHostedAi() ? '"Included" (free with your account)' : 'an AI with your own free key (Settings → AI; Gemini and Groq both have free keys)'} and send it again. Or break it into steps the tiny model knows: "add an OLED display", "add a membrane keypad", "wire the OLED to the Uno".` });
       saveChat(); render(); return;
     }
@@ -550,6 +556,8 @@ export function initAiPanel(editor, code, sim = null) {
         messages.push(m); saveChat(); render(); return;
       }
     }
+    const errs = (code.mainDiagnostics || []).filter(d => d.severity === 'error');
+    fixingNext = { count: errs.length || 1, first: errs[0] ? `line ${errs[0].line}: ${errs[0].message}` : 'see the compiler output' };
     askAi('Fix the compile error(s) shown in the compiler output.', { send: true });
   }
   code.onAiFix?.(fixCompile);

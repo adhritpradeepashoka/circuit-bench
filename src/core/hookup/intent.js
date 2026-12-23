@@ -14,7 +14,7 @@ export const PRECISE_PIN = /\b(pins?\s*[ad]?\d+|[ad]\d{1,2}\b)(?!\s*(?:ohm|k\b))
 // Plain-language asks that name a PROJECT or a BEHAVIOUR rather than saying "circuit": "a button that turns on an led and sounds a buzzer",
 // "use a pot to control the brightness of an led", "a motion alarm", "a doorbell". The planner already wires sources to actuators and writes the
 // sketch; all that was missing was recognising these as asks for it. A project word brings the parts it implies.
-const INTENT = /\b(i (?:want|need|would like)|build|make|create|design|control(?:s|led|ling)?|driven|triggered|turns? on|switch(?:es)? on|sounds?|beeps?|buzz(?:es)?|shows?|displays?|follows?|reads?|lights? up|dims?|connect(?:s|ed)?|hook(?:s|ed)?|wire[sd]?|attach(?:es|ed)?|use (?:a|an|the) [^,]{1,30} to|while)\b/;
+const INTENT = /\b(i (?:want|need|would like)|build|make|create|design|control(?:s|led|ling)?|driven|triggered|turns? on|turns? (?:the |an? )\w+ (?:on|off)|switch(?:es)? on|sounds?|beeps?|buzz(?:es)?|shows?|displays?|follows?|reads?|lights? up|dims?|connect(?:s|ed)?|hook(?:s|ed)?|wire[sd]?|attach(?:es|ed)?|use (?:a|an|the) [^,]{1,30} to|while)\b/;
 const PROJECTS = [
   [/\b(?:motion|intruder|burglar|security|pir) alarm\b|\balarm\b/, ['pir-sensor', 'buzzer', 'led']],
   [/\bdoorbell\b/, ['pushbutton', 'buzzer']],
@@ -60,13 +60,27 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
     loose = true;                         // decided below, once the parts are known: two or more different parts (or a project word)
   }
   if (SKETCH_ONLY.test(t) && !circuitWord && !loose) return null;
-  if (PRECISE_PIN.test(t)) return null;
+  // "add a pushbutton on pin 2 that turns the led on": one pin, named for the part just before it. Honoured exactly, or left to a real AI.
+  let wantPin = null;
+  if (PRECISE_PIN.test(t)) {
+    const one = /^(.*?)\bon\s+pin\s*(\d{1,2})\b(?=\s+(?:that|which)\b)(?!.*\bpins?\s*[ad]?\d)/.exec(t);          // only "<part> on pin N that …": a bare "wire the led to pin 13" is an edit for the other assistants
+    if (!one || PRECISE_PIN.test(one[1])) return null;
+    const before = readParts(one[1]).requests.filter(q => recipeFor(q.type)).at(-1);
+    if (!before) return null;
+    wantPin = { type: before.type, pin: one[2] }; t = `${one[1]} ${t.slice(one[0].length)}`.replace(/\s+/g, ' ').trim();
+  }
 
   const read = readParts(project ? t.replace(project[0], ' ') : t);          // the project word ("alarm") is not also a part (a buzzer)
   if (read.requests.some(q => q.type === 'dht') && read.requests.some(q => q.type === 'ntc-sensor')) read.requests = read.requests.filter(q => q.type !== 'ntc-sensor');          // "a thermometer with a DHT" is one sensor
   if (project) for (const need of project[1]) { const r = typeof need === 'string' ? { type: need, count: 1 } : need; if (!read.requests.some(q => q.type === r.type)) read.requests.push(r); }
   if (loose) for (const [re, type, alts] of SENSES) if (re.test(t) && !read.requests.some(q => alts.includes(q.type))) read.requests.push({ type, count: 1 });
-  if (loose && read.requests.length < 2 && !project) return null;
+  const JOIN = /\b(wire|connect|hook|attach)(?:s|d)?\b/;
+  if (!read.requests.length && JOIN.test(t) && /\b(it|them|everything|all|the parts|the rest)\b/.test(t)) {          // "wire it up", "wire everything up": the parts already on the bench
+    const seen = new Map();
+    for (const p of circuit.parts || []) if (!BOARD_SPECS[p.type] && PART_DEFS[p.type] && recipeFor(p.type)) seen.set(p.type, (seen.get(p.type) || 0) + 1);
+    read.requests = [...seen].map(([type, count]) => ({ type, count }));
+  }
+  if (loose && read.requests.length < 2 && !project && !(read.requests.length === 1 && JOIN.test(t))) return null;          // one part is enough when it is being wired to the board
   if (calc) {          // a calculator is a keypad plus a screen: add whichever of the two the sentence did not name
     const has = type => read.requests.some(r => r.type === type);
     if (!has('keypad-4x4')) read.requests.push({ type: 'keypad-4x4', count: 1 });
@@ -81,8 +95,9 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
     return null;
   }
   const board = circuit.parts?.find(p => BOARD_SPECS[p.type]);
-  const res = plan(read.requests, circuit, { board: read.board || undefined, calculator: calc });
+  const res = plan(read.requests, circuit, { board: read.board || undefined, calculator: calc, ...(wantPin ? { wantPin } : {}) });
   if (!res.ok) return { ...res, actions: [], code: null };
+  if (wantPin && !new RegExp(`\\bpin ${wantPin.pin}\\b`).test(res.explanation)) return null;          // that pin could not be used: do not answer with a different one
   const extra = [];
   if (read.board && board && board.type !== read.board) extra.push(`Your bench already has ${nameOf(board.type)}, so I used it rather than adding ${nameOf(read.board)}.`);
   if (res.code && opts.sketchIsCustom) extra.push('The sketch in the editor will be replaced by this one — undo brings it back.');

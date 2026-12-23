@@ -182,6 +182,8 @@ export function createPlanner(circuitIn, opts = {}) {
       usedPins.add(p.name); setDir(p.name, dir); record(h, pin, `pin:${p.name}`, pinText(p.name)); return p.name;
     }
     let name = null;
+    const want = opts.wantPin;          // "a pushbutton on pin 2": the student named the pin, so it goes first
+    if (want && h.type === want.type && !usedPins.has(want.pin) && candidates(kind, order).includes(want.pin)) { name = want.pin; prefer = null; }
     if (prefer) { const list = [].concat(prefer).map(String); const ok = q => !usedPins.has(q) && candidates(kind, order).includes(q), pw = PWM_PINS[b.type] || new Set();
       name = kind === 'digital' ? (list.find(q => ok(q) && !pw.has(q)) ?? candidates(kind, order).find(q => !usedPins.has(q) && !exclude.includes(q) && !pw.has(q) && !AVOID().has(q) && /^\d+$/.test(q)) ?? list.find(ok) ?? null) : list.find(ok) ?? null; if (name) usedPins.add(name); }
     name ??= freePin(kind, { order, exclude });

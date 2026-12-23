@@ -30,14 +30,24 @@ footer { background: #0b1013; color: #8a9a93; padding: 28px 0; font-size: 14px; 
 <nav><div class="wrap"><a class="logo" href="/?home">CircuitBench</a><a class="l" href="/blog">Blog</a><a class="l" href="/app">Open the lab</a></div></nav>
 <main><div class="wrap">
 <h1>Privacy</h1>
-<p class="when">Last updated 15 November 2026</p>
+<p class="when">Last updated 23 December 2026</p>
 
 <div class="short">
 <p><b>The short version.</b></p>
 <p>You can use CircuitBench without an account. Then your projects stay in your own browser.</p>
 <p>If you sign in with Google, we keep your name, email and profile picture, and your projects, so they follow you to other devices.</p>
-<p>We show no adverts, we use no tracking or analytics tools, and we do not sell or share your details.</p>
+<p>We show no adverts, we use no analytics or advertising trackers, and we do not sell or share your details. While the app is open it does check in with our server, so we can keep the service safe; <a href="#checkin">what that sends is listed below</a>.</p>
 </div>
+
+<h2 id="checkin">Checking in while the app is open</h2>
+<p>While a CircuitBench page is open, it tells our server that it is still there, once when it opens and then about every 30 seconds. We do this so an administrator can see who is using the service right now and block someone who is abusing it. It is not analytics: we do not build a history of what you do, and we do not count or profile visitors. Each check-in sends:</p>
+<ul>
+<li>a random visitor ID that your browser makes for itself the first time (it is not linked to you and is gone if you clear the site's data);</li>
+<li>the name of the page you are on (for example the lab or the blog);</li>
+<li>your browser and device type, such as "Chrome on Windows", and the first two parts of your network address, such as "103.21.x.x". Your full address is never stored, only a scrambled version that is enough to recognise the same network again if it has to be blocked;</li>
+<li>if you are signed in, your sign-in token, so the check-in is tied to your account and your email shows in the administrators' list.</li>
+</ul>
+<p>This is held in the server's memory and dropped after about three days. The only thing kept for longer is a block list: if an administrator blocks a visitor ID or a network, that block is saved so it still works tomorrow.</p>
 
 <h2>If you do not sign in</h2>
 <ul>
