@@ -70,6 +70,8 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
     wantPin = { type: before.type, pin: one[2] }; t = `${one[1]} ${t.slice(one[0].length)}`.replace(/\s+/g, ' ').trim();
   }
 
+  const { behaviour } = readBehaviour(t);
+
   const read = readParts(project ? t.replace(project[0], ' ') : t);          // the project word ("alarm") is not also a part (a buzzer)
   if (read.requests.some(q => q.type === 'dht') && read.requests.some(q => q.type === 'ntc-sensor')) read.requests = read.requests.filter(q => q.type !== 'ntc-sensor');          // "a thermometer with a DHT" is one sensor
   if (project) for (const need of project[1]) { const r = typeof need === 'string' ? { type: need, count: 1 } : need; if (!read.requests.some(q => q.type === r.type)) read.requests.push(r); }
@@ -81,6 +83,9 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
     read.requests = [...seen].map(([type, count]) => ({ type, count }));
   }
   if (loose && read.requests.length < 2 && !project && !(read.requests.length === 1 && JOIN.test(t))) return null;          // one part is enough when it is being wired to the board
+  // a behaviour the LED recipe writes (a fade, a blink rate) is honoured only for a lone LED; anything fancier is left to a real AI rather than answered with something else
+  if (behaviour) { const others = read.requests.filter(q => q.type !== 'led' && !BOARD_SPECS[q.type]); if (others.length || read.requests.filter(q => q.type === 'led').some(q => q.count > 1)) return null; }
+  if (/\b(march|song|melody|tune|rhythm|heartbeat|strobe|siren|sos|animation|sequence|pattern|morse)\b/.test(t) && !read.requests.some(q => /buzz|speaker|piezo/.test(q.type))) return null;
   if (calc) {          // a calculator is a keypad plus a screen: add whichever of the two the sentence did not name
     const has = type => read.requests.some(r => r.type === type);
     if (!has('keypad-4x4')) read.requests.push({ type: 'keypad-4x4', count: 1 });
@@ -95,7 +100,7 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
     return null;
   }
   const board = circuit.parts?.find(p => BOARD_SPECS[p.type]);
-  const res = plan(read.requests, circuit, { board: read.board || undefined, calculator: calc, ...(wantPin ? { wantPin } : {}) });
+  const res = plan(read.requests, circuit, { board: read.board || undefined, calculator: calc, ...(wantPin ? { wantPin } : {}), ...(behaviour ? { behaviour } : {}) });
   if (!res.ok) return { ...res, actions: [], code: null };
   if (wantPin && !new RegExp(`\\bpin ${wantPin.pin}\\b`).test(res.explanation)) return null;          // that pin could not be used: do not answer with a different one
   const extra = [];
@@ -108,26 +113,40 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
 // wire, so a request for code is answered by the same planner — it finds what is already wired on the bench, adds only what is
 // missing, and writes the sketch. No AI model is involved, so it is exact on every device (the small on-device models are not).
 const CODE_WORD = /\b(code|sketch|program|script|firmware)\b/;
+const WHOLE_CODE = /\b(whole|full|entire|complete|all (?:of )?the)\s+(code|sketch|program)\b|\bfrom scratch\b|^(?:write|generate|make|create|give)(?: me)?(?: an?| the| some)?\s+(?:code|sketch|program)$/;
 const CODE_ASK = /\b(write|make|give|generate|create|need|want|get|build|show|do|add|produce)\b|\bcode (?:for|to)\b|\bsketch (?:for|to)\b|^(?:code|sketch|program)\b/;
 // Anything about HOW it should behave (timing, conditions, effects) is beyond a stock sketch: leave it to a real AI.
-const CUSTOM_BEHAVIOUR = /\d|\b(every|when|whenever|if|while|until|then|after|before|once|twice|only|unless|slowly|quickly|fast|slow|blink\w*|fade|fading|toggle|flash\w*|pulse|sweep|beep\w*|alarm|threshold|compare|calculate|average|log|record|count\w*|sequence|pattern|animation|menu|game|morse|temperature in|convert)\b/;
+const CUSTOM_BEHAVIOUR = /\d|\b(every|when|whenever|if|while|until|then|after|before|once|twice|only|unless|slowly|quickly|fast|slow|blink\w*|fade|fading|toggle|flash\w*|pulse|sweep|beep\w*|alarm|threshold|compare|calculate|average|log|record|count\w*|sequence|pattern|animation|menu|game|morse|march|song|melody|tune|rhythm|heartbeat|strobe|siren|sos|play\w*|temperature in|convert)\b/;
 const THIS_CIRCUIT = /\b(my|this|the|current|whole|entire|existing)\s+(circuit|bench|setup|set-up|project|parts|board|wiring)\b|\beverything\b|\bit all\b|\bthese\b/;
+
+/** how an LED behaves when the sentence says so ("blinks every 250 ms", "fades"), and the sentence with those words taken out, so the rest can be checked for anything else it asks for */
+function readBehaviour(t) {
+  const every = /\s*\bevery\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?)\b/.exec(t);
+  if (every && /\b(blink\w*|flash\w*)\b/.test(t)) {
+    const ms = Math.round(Number(every[1]) * (/^m/.test(every[2]) ? 1 : 1000));
+    if (ms >= 20 && ms <= 60000) return { behaviour: { kind: 'blink', ms, label: every[2].startsWith('m') ? `${every[1]} ms` : `${every[1]} s` }, rest: t.replace(every[0], ' ').replace(/\b(blink\w*|flash\w*)\b/g, ' ') };
+  }
+  const fade = /\b(fad(?:e|es|ing)|breath(?:e|es|ing)|puls(?:e|es|ing))\b/g;
+  if (fade.test(t)) return { behaviour: { kind: 'fade' }, rest: t.replace(fade, ' ') };
+  return { behaviour: null, rest: t.replace(/\b(blink\w*|flash\w*)\b/g, ' ') };          // a plain "blink" is what an LED does by default
+}
 
 /** → null | { ok, actions, code, explanation, notes, checks } — only for plain "write me the code" asks the planner can answer exactly */
 export function codeFor(instruction, circuit = { parts: [], wires: [] }, opts = {}) {
   const t = String(instruction || '').toLowerCase().replace(/[!.]+$/, '').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 240 || !CODE_WORD.test(t) || !CODE_ASK.test(t)) return null;
-  if (NOT_A_REQUEST.test(t) || PRECISE_PIN.test(t) || CUSTOM_BEHAVIOUR.test(t)) return null;
+  const { behaviour, rest } = readBehaviour(t);
+  if (NOT_A_REQUEST.test(t) || PRECISE_PIN.test(t) || CUSTOM_BEHAVIOUR.test(rest)) return null;
   const named = readParts(t);
   let requests = named.requests;
   if (!requests.length) {
-    if (!THIS_CIRCUIT.test(t) && !/\b(for|of)\b/.test(t)) return null;
+    if (!THIS_CIRCUIT.test(t) && !/\b(for|of)\b/.test(t) && !WHOLE_CODE.test(t) && !/\b(?:code|sketch|program)\s+(?:to|that)\b/.test(t)) return null;
     const seen = new Map();
     for (const p of circuit.parts || []) if (!BOARD_SPECS[p.type] && PART_DEFS[p.type] && recipeFor(p.type)) seen.set(p.type, (seen.get(p.type) || 0) + 1);
     requests = [...seen].map(([type, count]) => ({ type, count }));
-    if (!requests.length) return null;
+    if (!requests.length) return WHOLE_CODE.test(t) || /\b(code|sketch|program)\b\s*$/.test(t) ? { ok: true, actions: [], code: null, notes: [], checks: [], explanation: 'There is nothing on the bench yet to write code for. Tell me what to build and I will add the parts and write the sketch: "make an LED blink", "a traffic light", "a servo that sweeps", "an LED that fades", "read a potentiometer and print it".' } : null;
   }
-  const res = plan(requests, circuit, { board: named.board || undefined });
+  const res = plan(requests, circuit, { board: named.board || undefined, ...(behaviour ? { behaviour } : {}) });
   if (!res.ok || !res.code) return null;
   const extra = [];
   if (opts.sketchIsCustom) extra.push('The sketch in the editor will be replaced by this one — undo brings it back.');

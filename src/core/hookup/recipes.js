@@ -22,20 +22,23 @@ const board = type => phase(OTHER)(c => {
 const ledRecipe = phase(ACTUATOR)((c, { n, count, color, ohms, type = 'led' }) => {
   const s = c.sketch, f = c.signals, custom = type !== 'led' && PART_DEFS[type]?.spec?.behaviour?.kind === 'led', roles = custom ? roleMap(type) : {};
   const bool = f.bool, level = f.level && !bool ? f.level : null;
-  const { pin, led, isNew } = ledOnPin(c, { color, ohms, kind: level ? 'pwm' : 'digital', fresh: n > 0, ...(custom ? { type, anode: roles.anode, cathode: roles.cathode } : {}) });
+  const { pin, led, isNew } = ledOnPin(c, { color, ohms, kind: level || (c.opts.behaviour?.kind === 'fade' && count === 1) ? 'pwm' : 'digital', fresh: n > 0, ...(custom ? { type, anode: roles.anode, cathode: roles.cathode } : {}) });
   c.signals.leds.push({ pin, led });
   s.setup(`pinMode(${pin}, OUTPUT);`);
   if (bool) { s.sample(`digitalWrite(${pin}, (${bool.expr}) ? HIGH : LOW);`); c.signals.consumed = true; }
   else if (level) {
     const pwm = c.spec().pwm.includes(pin);
     s.sample(pwm ? `analogWrite(${pin}, ${level.expr} / 4);` : `digitalWrite(${pin}, ${level.expr} > 511 ? HIGH : LOW);`); c.signals.consumed = true;
-  } else if (count === 1) { s.tick(500, [`digitalWrite(${pin}, !digitalRead(${pin}));`]); }
+  } else if (count === 1 && c.opts.behaviour?.kind === 'fade') {          // "fades", "breathes", "pulses"
+    if (c.spec().pwm.includes(pin)) s.tick(15, ['static int level = 0, step = 5;', `analogWrite(${pin}, level);`, 'level += step;', 'if (level <= 0 || level >= 255) { level = constrain(level, 0, 255); step = -step; }']);
+    else s.tick(20, ['static int level = 0, step = 1;          // this pin has no PWM, so the fade is made by hand', 'for (int t = 0; t < 4; t++) {', `  digitalWrite(${pin}, HIGH); delayMicroseconds(level * 8 + 1);`, `  digitalWrite(${pin}, LOW); delayMicroseconds(2048 - level * 8);`, '}', 'level += step;', 'if (level <= 0 || level >= 255) { level = constrain(level, 0, 255); step = -step; }']);
+  } else if (count === 1) { s.tick(c.opts.behaviour?.ms || 500, [`digitalWrite(${pin}, !digitalRead(${pin}));`]); }
   else if (n === count - 1) {
     const pins = c.signals.leds.map(x => x.pin);
     s.global(`const int ledPins[] = {${pins.join(', ')}};`);
     s.tick(300, ['static int lit = 0;', `for (int i = 0; i < ${pins.length}; i++) digitalWrite(ledPins[i], i == lit ? HIGH : LOW);`, `lit = (lit + 1) % ${pins.length};`]);
   }
-  s.title ||= count === 1 ? `LED on pin ${pin}${bool ? ` — follows ${bool.label}` : level ? ` — brightness follows ${level.label}` : ': blinks once a second'}` : `${count} LEDs: they light up one after another`;
+  s.title ||= count === 1 ? `LED on pin ${pin}${bool ? ` — follows ${bool.label}` : level ? ` — brightness follows ${level.label}` : c.opts.behaviour?.kind === 'fade' ? ': fades in and out' : c.opts.behaviour?.ms ? `: blinks every ${c.opts.behaviour.label}` : ': blinks once a second'}` : `${count} LEDs: they light up one after another`;
   const label = custom ? PART_DEFS[type].name.replace(/\s*\(.*$/, '') : 'LED';
   c.say(isNew ? `Added a ${label} with a ${ohms} Ω resistor on pin ${pin}.` : `Used the ${label} already on pin ${pin}.`);
 });

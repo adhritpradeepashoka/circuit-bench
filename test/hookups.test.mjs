@@ -320,7 +320,7 @@ test('"write the code for my circuit" is answered exactly by the planner, for ev
 
 test('code requests with their own behaviour, pins or questions are left to a real AI', () => {
   const bench = apply(makeCircuit('make an MPU and OLED circuit', EMPTY(), {}));
-  for (const q of ['write code to blink the led every 2 seconds', 'write the code for pin 9', 'how do I write code for the mpu?', 'fix the code', 'write code that beeps when the board tilts', 'write a program for a morse code flasher'])
+  for (const q of ['write code to blink the led every time the board tilts', 'write the code for pin 9', 'how do I write code for the mpu?', 'fix the code', 'write code that beeps when the board tilts', 'write a program for a morse code flasher'])
     assert.equal(codeFor(q, bench), null, q);
 });
 
