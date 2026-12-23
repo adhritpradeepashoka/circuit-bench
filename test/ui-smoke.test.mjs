@@ -956,7 +956,7 @@ test('ui: a failed compile offers "✨ Fix with AI" — it opens the AI panel an
   assert.ok(fix, 'Fix with AI button shown on the failed compile');
   fix.click();
   assert.equal(doc.getElementById('aiPane').hidden, false, 'the click opens the AI chat pane');
-  await new Promise(r => setTimeout(r, 0));
+  for (let i = 0; i < 100 && !sent.length; i++) await new Promise(r => setTimeout(r, 10));          // the quick mechanical fixes are tried first, a few compiles at most
   assert.equal(sent.length, 1);
   assert.match(sent[0].body.instruction, /Fix the compile error/);
   const ctx = sent[0].body.context;
@@ -998,6 +998,18 @@ test('ui: Ctrl+Enter runs the circuit even with the cursor in the code editor, a
   const plain = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
   area.dispatchEvent(plain); assert.equal(runs, 1, 'a plain Enter in the editor is just a new line');
   const ser = doc.getElementById('serialInput'); if (ser) { ser.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); assert.equal(runs, 1, 'in the serial box it does not start the sim'); }
+});
+
+test('ui: Fix with AI on the tiny model fixes slips one after another (the compiler reports them one at a time) and proposes the fixed sketch', async () => {
+  const bad = ['pinmode', 'digitalwrite'];
+  const compile = async files => { const src = files[0].content, w = bad.find(b => src.includes(b)); return w ? { ok: false, diagnostics: [{ severity: 'error', file: 'sketch.ino', line: src.split('\n').findIndex(l => l.includes(w)) + 1, message: `'${w}' was not declared in this scope` }], output: 'x' } : { ok: true, diagnostics: [], output: 'ok', hex: '' }; };
+  const { w, editor, sim, code } = boot(compile);
+  const doc = w.document; w.__lab.initAiPanel(editor, code, sim);
+  code.source = 'void setup(){\n  pinmode(13, OUTPUT);\n}\nvoid loop(){\n  digitalwrite(13, HIGH);\n}\n';
+  await code.compile();
+  doc.getElementById('aiFixCompile').click();
+  let last = ''; for (let i = 0; i < 100 && !/I fixed/.test(last); i++) { await new Promise(r => setTimeout(r, 10)); last = [...doc.querySelectorAll('#aiLog .msg.ai .msg-text')].pop()?.textContent || ''; }
+  assert.match(last, /I fixed 2 things: line 2: pinmode → pinMode; line 5: digitalwrite → digitalWrite\. Apply it and the sketch builds/);
 });
 
 const flush = () => new Promise(r => setTimeout(r, 5));

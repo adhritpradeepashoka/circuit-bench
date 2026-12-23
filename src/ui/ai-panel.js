@@ -542,19 +542,28 @@ export function initAiPanel(editor, code, sim = null) {
     if (now && hasKey()) send();
     else { focusInput(); promptEl.setSelectionRange?.(instruction.length, instruction.length); }
   }
-  /** "Fix with AI" on a failed compile: mechanical slips (a missing ';') are fixed on the spot — no key, no model — and offered as a normal Apply/Discard sketch change. Anything else goes to the AI as before. */
+  /** "Fix with AI" on a failed compile: the mechanical slips (a missing ';', a curly quote, digitalwrite for digitalWrite, a missing #include or closing brace) are fixed on the spot, in
+   *  up to four rounds because one fix often uncovers the next, with no key and no model, and offered as a normal Apply/Discard sketch change. Anything else goes to the AI as before. */
   async function fixCompile() {
     panes.open('ai');
-    const src = code.source, fix = autofixCompile(src, code.mainDiagnostics || []);
-    if (fix && !busy) {
-      const v = await code.compileSource(fix.code).catch(() => null);
-      if (v?.ok) {
-        const where = fix.fixes.map(f => f.line).join(', ');
-        const m = { id: ++seq, role: 'assistant', text: `The compiler stopped at a missing semicolon. I added it on line ${where} — apply it and the sketch builds.`, summary: 'Proposes: a fixed sketch.', warnings: [], code: fix.code, codeLines: fix.code.split('\n').length, hasEdit: true, state: 'pending' };
-        for (const o of messages) if (o.state === 'pending') { o.state = 'superseded'; proposals.delete(o.id); }
-        proposals.set(m.id, { code: fix.code, circuitEdit: null, appOps: null, learn: null });
-        messages.push(m); saveChat(); render(); return;
-      }
+    const errCount = ds => ds.filter(d => d.severity === 'error').length;
+    const start = code.mainDiagnostics || [], file = start[0]?.file;
+    let src = code.source, diags = start, applied = [], last = null;
+    if (!busy) for (let round = 0; round < 4; round++) {
+      const fix = autofixCompile(src, diags); if (!fix) break;
+      const v = await code.compileSource(fix.code).catch(() => null); if (!v) break;
+      src = fix.code; applied.push(...fix.fixes); last = v;
+      if (v.ok) break;
+      diags = (v.diagnostics || []).filter(d => !file || !d.file || d.file === file);
+    }
+    const left = last ? (last.ok ? 0 : errCount(diags)) : Infinity;
+    if (last && applied.length && (last.ok || left > 0) && left < errCount(start)) {          // a compile that neither passed nor listed errors (the compiler was unreachable) proves nothing
+      const list = applied.map(f => (f.line ? `line ${f.line}: ` : '') + f.what).join('; ');
+      const rest = last.ok ? 'Apply it and the sketch builds.' : `${left} error${left === 1 ? ' is' : 's are'} still left (first: line ${diags.find(d => d.severity === 'error')?.line}: ${diags.find(d => d.severity === 'error')?.message}). Apply this to keep the fixes; the rest needs an AI with a key.`;
+      const m = { id: ++seq, role: 'assistant', text: `I fixed ${applied.length} thing${applied.length === 1 ? '' : 's'}: ${list}. ${rest}`, summary: 'Proposes: a fixed sketch.', warnings: [], code: src, codeLines: src.split('\n').length, hasEdit: true, state: 'pending' };
+      for (const o of messages) if (o.state === 'pending') { o.state = 'superseded'; proposals.delete(o.id); }
+      proposals.set(m.id, { code: src, circuitEdit: null, appOps: null, learn: null });
+      messages.push(m); saveChat(); render(); return;
     }
     const errs = (code.mainDiagnostics || []).filter(d => d.severity === 'error');
     fixingNext = { count: errs.length || 1, first: errs[0] ? `line ${errs[0].line}: ${errs[0].message}` : 'see the compiler output' };
