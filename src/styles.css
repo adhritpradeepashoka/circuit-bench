@@ -1636,7 +1636,10 @@ body:is(.robot-asm, .ml-view, .viz-view, .body-view):not(.split) :is(#tip, #hint
   .topbar > #workspacesBtn { order: 9; } .topbar > #communityBtn { order: 10; } .topbar > #feedbackBtn { order: 11; } .topbar > .account { order: 12; }
   .topbar .menu { position: absolute; top: calc(100% + 6px); left: 0; right: auto; max-width: calc(100vw - 20px); }
   .topbar .account-menu { left: auto; right: 0; }
-  .topbar > #workspacesBtn, .topbar > #communityBtn, .topbar > #feedbackBtn { padding: 6px 8px; font-size: 12px; }
+  .topbar { padding: 5px 8px; gap: 5px; }
+  .topbar > #codeToggle, .topbar > .project-menu > button, .topbar > #workspacesBtn, .topbar > #communityBtn, .topbar > #feedbackBtn { height: 32px; min-height: 0; padding: 0 8px; font-size: 12px; }
+  .topbar > .run, .topbar > #aiBtn, .topbar > #settingsBtn, .topbar > .project-btn { height: 34px; min-height: 0; }
+  .topbar > #settingsBtn { width: 34px; }
 
   /* the welcome screen: the brand and "Open the bench" share the first row, the way back and the account chip the second */
   .start-head { flex-wrap: wrap; padding: 10px 14px; gap: 8px 10px; }
