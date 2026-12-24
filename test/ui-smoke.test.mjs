@@ -2533,3 +2533,45 @@ test('ui: the stage bar — a project gets its steps; one click puts exactly tha
   doc.getElementById('stageFree').click(); assert.ok(doc.body.classList.contains('free-layout'), 'Free layout brings the old tabs back'); doc.getElementById('stageFree').click();
   split.set('off'); doc.body.classList.remove('stages-on');
 });
+
+function toolBoot(replies, compile = async () => ({ ok: true })) {
+  const { w, editor, code, sim } = boot(compile, win => { win.localStorage.setItem('virtual-lab:ai-key', 'k'); win.localStorage.setItem('virtual-lab:ai-local', '0'); });
+  const doc = w.document, sent = [];
+  w.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, status: 200, json: async () => replies.shift() }; };
+  w.__lab.initAiPanel(editor, code, sim);
+  doc.getElementById('aiBtn').click();
+  const ask = async text => {
+    const prompt = doc.getElementById('aiPrompt'); prompt.value = text; prompt.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    for (let i = 0; i < 200 && !doc.querySelector('#aiLog .msg.ai [data-act="apply"], #aiLog .msg.error'); i++) await new Promise(r => setTimeout(r, 10));
+  };
+  return { w, doc, sent, ask, code };
+}
+
+test('ui: the AI calls write_sketch, the app runs it, and the student sees a wired, checked sketch (one request, tools switched on)', async () => {
+  const { doc, sent, ask } = toolBoot([{ ok: true, actions: [], code: null, explanation: '', toolCall: { tool: 'write_sketch', args: { parts: ['servo'], behaviour: { kind: 'sweep', from: 20, to: 160, ms: 25 } } } }]);
+  await ask('please do something cool with a servo');
+  assert.equal(sent.length, 1); assert.equal(sent[0].tools, true);
+  const last = [...doc.querySelectorAll('#aiLog .msg.ai')].pop();
+  assert.match(last.querySelector('.ai-code pre').textContent, /angle >= 160/);
+  assert.match(last.textContent, /built-in sketch tool/);
+});
+
+test('ui: a tool call with bad arguments goes back to the AI with the error, and the corrected call is used', async () => {
+  const { doc, sent, ask } = toolBoot([
+    { ok: true, actions: [], code: null, explanation: '', toolCall: { tool: 'write_sketch', args: { parts: ['led', 'servo'], behaviour: 'fade' } } },
+    { ok: true, actions: [], code: null, explanation: '', toolCall: { tool: 'write_sketch', args: { parts: ['led'], behaviour: 'fade' } } },
+  ]);
+  await ask('please do something cool with an led');
+  assert.equal(sent.length, 2); assert.match(sent[1].instruction, /Tool error from write_sketch/);
+  const last = [...doc.querySelectorAll('#aiLog .msg.ai')].pop();
+  assert.match(last.querySelector('.ai-code pre').textContent, /analogWrite/);
+});
+
+test('ui: a missing semicolon in the AI’s sketch is fixed on the spot, with no second request to the AI', async () => {
+  const compile = async files => (/pinMode\(13, OUTPUT\);/.test(files[0].content) ? { ok: true } : { ok: false, diagnostics: [{ severity: 'error', file: 'sketch.ino', line: 2, message: "expected ';' before '}' token" }], output: 'x' });
+  const { doc, sent, ask } = toolBoot([{ ok: true, actions: [], code: 'void setup() {\n  pinMode(13, OUTPUT)\n}\nvoid loop() {}\n', explanation: 'Sets the pin.' }], compile);
+  await ask('please do something cool with the pin');
+  assert.equal(sent.length, 1, 'the compiler error was fixed locally');
+  const last = [...doc.querySelectorAll('#aiLog .msg.ai')].pop();
+  assert.match(last.querySelector('.ai-code pre').textContent, /pinMode\(13, OUTPUT\);/);
+});

@@ -25,7 +25,14 @@ const ledRecipe = phase(ACTUATOR)((c, { n, count, color, ohms, type = 'led' }) =
   const { pin, led, isNew } = ledOnPin(c, { color, ohms, kind: level || (c.opts.behaviour?.kind === 'fade' && count === 1) ? 'pwm' : 'digital', fresh: n > 0, ...(custom ? { type, anode: roles.anode, cathode: roles.cathode } : {}) });
   c.signals.leds.push({ pin, led });
   s.setup(`pinMode(${pin}, OUTPUT);`);
-  if (bool) { s.sample(`digitalWrite(${pin}, (${bool.expr}) ? HIGH : LOW);`); c.signals.consumed = true; }
+  if (bool && c.opts.behaviour?.kind === 'toggle' && count === 1) {          // one press flips the LED, and it stays that way
+    const on = s.uid('ledOn'), was = s.uid('wasDown');
+    s.global(`bool ${on} = false, ${was} = false;`);
+    s.sample(`if ((${bool.expr}) && !${was}) { ${on} = !${on}; digitalWrite(${pin}, ${on} ? HIGH : LOW); delay(30); }          // a press, not a hold`);
+    s.sample(`${was} = ${bool.expr};`);
+    c.signals.consumed = true;
+  }
+  else if (bool) { s.sample(`digitalWrite(${pin}, (${bool.expr}) ? HIGH : LOW);`); c.signals.consumed = true; }
   else if (level) {
     const pwm = c.spec().pwm.includes(pin);
     s.sample(pwm ? `analogWrite(${pin}, ${level.expr} / 4);` : `digitalWrite(${pin}, ${level.expr} > 511 ? HIGH : LOW);`); c.signals.consumed = true;
@@ -38,7 +45,8 @@ const ledRecipe = phase(ACTUATOR)((c, { n, count, color, ohms, type = 'led' }) =
     s.global(`const int ledPins[] = {${pins.join(', ')}};`);
     s.tick(300, ['static int lit = 0;', `for (int i = 0; i < ${pins.length}; i++) digitalWrite(ledPins[i], i == lit ? HIGH : LOW);`, `lit = (lit + 1) % ${pins.length};`]);
   }
-  s.title ||= count === 1 ? `LED on pin ${pin}${bool ? ` — follows ${bool.label}` : level ? ` — brightness follows ${level.label}` : c.opts.behaviour?.kind === 'fade' ? ': fades in and out' : c.opts.behaviour?.ms ? `: blinks every ${c.opts.behaviour.label}` : ': blinks once a second'}` : `${count} LEDs: they light up one after another`;
+  const how = bool ? (c.opts.behaviour?.kind === 'toggle' ? ` — each press of ${bool.label} flips it` : ` — follows ${bool.label}`) : level ? ` — brightness follows ${level.label}` : c.opts.behaviour?.kind === 'fade' ? ': fades in and out' : c.opts.behaviour?.ms ? `: blinks every ${c.opts.behaviour.label}` : ': blinks once a second';
+  s.title ||= count === 1 ? `LED on pin ${pin}${how}` : `${count} LEDs: they light up one after another`;
   const label = custom ? PART_DEFS[type].name.replace(/\s*\(.*$/, '') : 'LED';
   c.say(isNew ? `Added a ${label} with a ${ohms} Ω resistor on pin ${pin}.` : `Used the ${label} already on pin ${pin}.`);
 });

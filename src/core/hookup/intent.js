@@ -85,6 +85,7 @@ export function makeCircuit(instruction, circuit = { parts: [], wires: [] }, opt
   if (loose && read.requests.length < 2 && !project && !(read.requests.length === 1 && JOIN.test(t))) return null;          // one part is enough when it is being wired to the board
   // a behaviour the LED recipe writes (a fade, a blink rate) is honoured only for a lone LED; anything fancier is left to a real AI rather than answered with something else
   if (behaviour) { const others = read.requests.filter(q => q.type !== 'led' && !BOARD_SPECS[q.type]); if (others.length || read.requests.filter(q => q.type === 'led').some(q => q.count > 1)) return null; }
+  if (/\b(?:sweeps?|sweeping|toggles?|toggling)\b/.test(t)) return null;          // routeToTool answers the plain ones; with anything else around them they are left to a real AI, not quietly turned into something else
   if (/\b(march|song|melody|tune|rhythm|heartbeat|strobe|siren|sos|animation|sequence|pattern|morse)\b/.test(t) && !read.requests.some(q => /buzz|speaker|piezo/.test(q.type))) return null;
   if (calc) {          // a calculator is a keypad plus a screen: add whichever of the two the sentence did not name
     const has = type => read.requests.some(r => r.type === type);

@@ -50,7 +50,11 @@ const servo = phase(ACTUATOR)((c, { n, type }) => {
   s.include('Servo.h'); s.global(`Servo ${v};`); s.setup(`${v}.attach(${pin});`);
   if (f.bool) { s.sample(`${v}.write((${f.bool.expr}) ? 180 : 0);`); f.consumed = true; }
   else if (f.level) { s.sample(`${v}.write(map(${f.level.expr}, 0, 1023, 0, 180));`); f.consumed = true; }
-  else s.tick(15, ['static int angle = 0, step = 1;', `${v}.write(angle);`, 'angle += step;', 'if (angle >= 180 || angle <= 0) step = -step;']);
+  else {
+    const b = c.opts.behaviour?.kind === 'sweep' ? c.opts.behaviour : {}, lo = b.from ?? 0, hi = b.to ?? 180, ms = b.ms ?? 15;          // ms = how long each degree takes
+    s.tick(ms, [`static int angle = ${lo}, step = 1;`, `${v}.write(angle);`, 'angle += step;', `if (angle >= ${hi}) { angle = ${hi}; step = -1; } else if (angle <= ${lo}) { angle = ${lo}; step = 1; }`]);
+    s.title ||= `Servo on pin ${pin}: sweeps ${lo}° – ${hi}°${b.ms ? `, ${b.ms} ms per degree` : ''}`;
+  }
   s.title ||= `Servo on pin ${pin}: ${f.bool || f.level ? 'follows ' + (f.bool || f.level).label : 'sweeps 0° – 180°'}`;
   c.say(`${h.isNew ? 'Added a' : 'Used the'} servo (signal on pin ${pin}, powered from 5V).`);
 });
@@ -62,6 +66,7 @@ const buzzer = phase(ACTUATOR)((c, { n, type }) => {
   const pin = (c.logic < 4 || (c.spec().pinMaxA ?? 1) < 0.03) ? c.drive(h, r.a, 'digital', { ohms: 150, prefer: ['8', '7', '6', '12'], dir: 'out' }) : c.hook(h, r.a, 'digital', { prefer: ['8', '7', '6', '12'], dir: 'out' }); c.ground(h, r.b);
   if (f.bool) { s.sample(`if (${f.bool.expr}) tone(${pin}, 880); else noTone(${pin});`); f.consumed = true; }
   else if (f.level) { s.sample(`tone(${pin}, map(${f.level.expr}, 0, 1023, 200, 2000));`); f.consumed = true; }
+  else if (c.opts.behaviour?.kind === 'beep') { const b = c.opts.behaviour, ms = b.ms ?? 1000, hz = b.hz ?? 1000; s.tick(ms, [`tone(${pin}, ${hz}, ${Math.max(20, Math.min(ms / 2, 500) | 0)});`]); s.title ||= `Buzzer on pin ${pin}: beeps ${hz} Hz every ${ms >= 1000 && ms % 1000 === 0 ? ms / 1000 + ' s' : ms + ' ms'}`; }
   else { s.global('const int NOTES[] = {262, 294, 330, 349, 392, 440, 494, 523};      // C D E F G A B C'); s.tick(400, ['static int i = 0;', `tone(${pin}, NOTES[i], 300);`, 'i = (i + 1) % 8;']); }
   s.title ||= `Buzzer on pin ${pin}: ${f.bool ? 'sounds while ' + f.bool.label + ' is on' : f.level ? 'pitch follows ' + f.level.label : 'plays a scale'}`;
   c.say(`${h.isNew ? 'Added a' : 'Used the'} buzzer (+ on pin ${pin}, − to GND)${f.bool ? `; it sounds only while ${f.bool.label} is on, and is quiet otherwise` : ''}.`);

@@ -19,6 +19,7 @@ import { quickPlane } from '../core/quick-plane.js';
 import { planeWiring } from '../core/plane-wiring.js';
 import { recipeEdit } from '../core/recipes.js';
 import { autofixCompile } from '../core/compile-autofix.js';
+import { resolveToolCalls } from '../core/ai-tools.js';
 import { eligibleForLearning, prepareLearning, templatizeInstruction } from '../core/learned.js';
 import { learnedRecipes, addLearned, learningOn, setLearning } from '../core/learned-store.js';
 import { DEFAULT_SKETCH } from '../sim/examples.js';
@@ -363,7 +364,7 @@ export function initAiPanel(editor, code, sim = null) {
   const generate = args => (hostedOn() ? generateCode({ ...args, hosted: true }) : localOn() ? generateLocal(args) : generateCode(args));
   const errorLines = v => (v.diagnostics || []).filter(d => d.severity === 'error').slice(0, 6).map(d => `line ${d.line}: ${d.message}`);
   async function selfCheck(res, args, circuit, text, history) {
-    let cur = res, fixed = 0;
+    let cur = res, fixed = 0, mech = 0;
     for (let attempt = 0; ; attempt++) {
       if (args.signal?.aborted) return { res: cur, failed: null, fixed };
       setStatus(attempt ? `Checking the fixed sketch compiles (try ${attempt + 1})…` : 'Checking the sketch compiles…');
@@ -371,12 +372,16 @@ export function initAiPanel(editor, code, sim = null) {
       const boardType = o.circuitEdit?.parts?.find(p => BOARD_SPECS[p.type])?.type;
       const v = await code.compileSource(cur.code, { fqbn: boardType ? BOARD_SPECS[boardType].fqbn : undefined });
       if (v.ok || v.unreachable) return { res: cur, failed: null, fixed };      // builds — or there is no compiler to ask, so show it as it is
+      if (mech < 3) {          // a missing ';', a misspelt call, a missing include: fixed here for free, before the AI is asked to spend a turn
+        const quickFix = autofixCompile(cur.code, v.diagnostics || []);
+        if (quickFix && quickFix.code !== cur.code) { cur = { ...cur, code: quickFix.code }; fixed++; mech++; attempt--; continue; }
+      }
       if (attempt >= MAX_REPAIRS) return { res: cur, failed: v, fixed };
       const errs = errorLines(v);
       setStatus(`The sketch did not compile (${errs[0] || 'see the compiler output'}) — asking the AI to fix it (${attempt + 1}/${MAX_REPAIRS})…`);
       const proposed = o.circuitEdit ? toProjectFileShape(o.circuitEdit.parts, o.circuitEdit.wires, o.circuitEdit.customParts) : circuit;
       const next = await generate({
-        ...args, circuit: proposed, code: cur.code,
+        ...args, tools: false, circuit: proposed, code: cur.code,
         instruction: `The sketch you just wrote does not compile with Arduino CLI. Fix every compile error and return the complete corrected sketch.ino — keep what it does the same, and only use libraries that are installed (Wire, Servo, Stepper, LiquidCrystal_I2C, DHT, Adafruit_GFX, Adafruit_SSD1306, Adafruit_MPU6050, Adafruit_Sensor, Adafruit_BusIO).\nErrors:\n${errs.join('\n') || String(v.output || '').slice(-600)}`,
         context: { ...(args.context || {}), compile: { ok: false, stale: false, errors: (v.diagnostics || []).filter(d => d.severity === 'error').slice(0, 10).map(d => ({ file: d.file, line: d.line, message: d.message })), output: String(v.output || '').slice(-1500) } },
         history: [...history, { role: 'user', text }, { role: 'assistant', text: cur.explanation || 'Here is the sketch.' }],
@@ -472,7 +477,7 @@ export function initAiPanel(editor, code, sim = null) {
     const stopped = () => { messages.push({ id: ++seq, role: 'error', text: 'Stopped. Nothing was changed.' }); };
     try {
       const circuit = in3d ? { parts: [], wires: [] } : editor.exportProject();
-      const args = { signal, instruction: text, circuit, code: in3d ? '' : code.source, context: in3d ? null : { ...gatherContext(code, sim), ...(activeWorkspace().robotics ? { drone: droneWiring(editor.state), plane: planeWiring(editor.state) } : {}) }, history, workspace: activeWorkspace().robotics ? 'robotics' : activeWorkspace().id, ...(activeWorkspace().mix ? { mix: activeWorkspace().id } : {}), robotType: getRobotType(), ...(in3d ? { assembly: await asmApi.describe() } : {}) };
+      const args = { signal, instruction: text, circuit, tools: !in3d && !quick, code: in3d ? '' : code.source, context: in3d ? null : { ...gatherContext(code, sim), ...(activeWorkspace().robotics ? { drone: droneWiring(editor.state), plane: planeWiring(editor.state) } : {}) }, history, workspace: activeWorkspace().robotics ? 'robotics' : activeWorkspace().id, ...(activeWorkspace().mix ? { mix: activeWorkspace().id } : {}), robotType: getRobotType(), ...(in3d ? { assembly: await asmApi.describe() } : {}) };
       let res, localErr = '';
       if (quick) res = { ok: true, ...quick, meta: quick.viaModel ? { provider: 'CircuitBench model', model: 'tiny · in your browser', ms: tinyMs } : { provider: 'Instant assistant', model: 'built in', ms: 0 } };
       else if (hostedOn() || (approvedNow && hasHostedAi() && !providersWithKeys().length)) {
@@ -493,6 +498,16 @@ export function initAiPanel(editor, code, sim = null) {
         if (res.needsKey) { setStoredKey(''); refreshKeyUi(); }
         messages.push({ id: ++seq, role: 'error', text: res.error || 'Something went wrong.' });
         return;
+      }
+      if (res.toolCall) {          // the AI chose a tool (write_sketch, compile_sketch…): run it here, and hand any error back to it
+        const asHosted = hostedOn() || (approvedNow && hasHostedAi() && !providersWithKeys().length);
+        const again = (note, { tools }) => (asHosted ? generateCode({ ...args, tools, hosted: true, instruction: `${text}\n\n${note}` }) : localOn() ? generateLocal({ ...args, tools, instruction: `${text}\n\n${note}` }) : generateCode({ ...args, tools, instruction: `${text}\n\n${note}` }));
+        setStatus('The AI picked a tool. Running it…');
+        const done = await resolveToolCalls(res, { ctx: { circuit, compile: src => code.compileSource(src) }, again, onStep: (call, out) => setStatus(`${call.tool}: ${out.ok ? 'done' : out.error}`.slice(0, 160)) });
+        res = done.res;
+        if (signal.aborted) return stopped();
+        if (!res?.ok) { messages.push({ id: ++seq, role: 'error', text: res?.error || 'Something went wrong.' }); return; }
+        if (res.viaTool) res = { ...res, explanation: `${res.explanation || ''} (Wired and written by the built-in sketch tool, so the pins and code are checked.)`.trim() };
       }
       if (res.meta) setStatus(`${res.meta.provider} · ${res.meta.model} · ${(res.meta.ms / 1000).toFixed(1)} s${res.meta.tried ? ` (${res.meta.tried} unavailable model${res.meta.tried > 1 ? 's' : ''} skipped)` : ''}`);
       if (in3d) {                                                                // the reply is 3D edits: keep them for Apply, nothing to compile

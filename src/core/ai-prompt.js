@@ -1,5 +1,6 @@
 // The prompt a model is given and how its answer is read: pure functions, shared by the server (hosted models) and the
 // browser (WebLLM, on the student's own device), so every provider sees the same instructions and returns the same shape.
+import { describeTools, parseToolCall } from './ai-tools.js';
 import { PART_AGENT_ROLE, describeExamples } from './part-agent.js';
 import { BOARD_SPECS, DEFAULT_BOARD } from './boards.js';
 import { describeCatalog } from './ai-actions.js';
@@ -163,7 +164,7 @@ export function mixNotes(mix) {
   return `\n\n${out.join('\n')}\n`;
 }
 
-export function buildPrompt({ instruction, circuit, code, context, history, compact = false, assembly = null, workspace = null, robotType = null, mix = '' }) {
+export function buildPrompt({ instruction, circuit, code, context, history, compact = false, assembly = null, workspace = null, robotType = null, mix = '', tools = false }) {
   if (assembly) return buildAssemblyPrompt({ instruction, assembly, history, workspace, robotType });
   const past = describeHistory(history);
   const historyBlock = past
@@ -207,7 +208,7 @@ ${(code || '').slice(0, LIMITS.codeChars)}
 \`\`\`${diagnosticsBlock}${historyBlock}
 
 Student's latest message: ${String(instruction || '').slice(0, LIMITS.promptChars)}
-
+${tools ? `\n${describeTools()}\n` : ''}
 This is a chat. If that message only asks a question ("why…", "what does…", "how do I…") and doesn't ask for a change, answer it in "explanation" — plain text, a few short sentences, no markdown — with "actions": [] and no cpp block. Only propose an edit when one is asked for or is clearly needed to fix what they're asking about.
 
 Reply with EXACTLY ONE fenced \`\`\`json block containing a single object — and NOTHING else in it, especially not firmware code (see below for why):
@@ -260,6 +261,8 @@ function extractBareCode(text) {
 
 export function parseReply(text) {
   const t = text || '';
+  const toolCall = parseToolCall(t);          // {"tool": …, "args": …} and no sketch: the AI chose a tool
+  if (toolCall && !extractBareCode(t)) return { actions: [], code: null, explanation: '', toolCall };
   const jsonMatch = matchJsonFence(t);
   let parsed = jsonMatch ? tryParseJson(jsonMatch[1]) : null;
   if (!parsed) {                                         // some models skip the fence and send the bare object (maybe with chatter around it)

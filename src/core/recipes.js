@@ -3,6 +3,7 @@
 import { makeCircuit, codeFor } from './hookup/intent.js';
 import { matchLearned, instantiate } from './learned.js';
 import { behaviourEdit } from './hookup/behaviour.js';
+import { routeToTool } from './tool-router.js';
 
 /** → { actions, code, explanation } | null */
 export function recipeEdit(instruction, circuit = { parts: [], wires: [] }, opts = {}) {
@@ -19,6 +20,6 @@ export function recipeEdit(instruction, circuit = { parts: [], wires: [] }, opts
     const b = behaviourEdit(instruction, circuit, opts);
     if (b !== undefined) return b;
   }
-  r ||= makeCircuit(instruction, circuit, opts) || codeFor(instruction, circuit, opts);
+  r ||= routeToTool(instruction, circuit) || makeCircuit(instruction, circuit, opts) || codeFor(instruction, circuit, opts);
   return r ? { actions: r.actions, code: r.code, explanation: r.explanation } : null;
 }
