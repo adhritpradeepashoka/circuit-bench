@@ -147,6 +147,7 @@ export function initProjects({ editor, code, sim = null, store = createLocalStor
     suspended = true;
     try {
       sim?.stop?.();
+      code.serial?.clear?.();          // the last project's Serial Monitor text is not this project's
       editor.openProject(p.data, { board: p.board });
       if (!code.importState(p.data || {})) code.importState({ sketch: DEFAULT_SKETCH });
       setMl(p.data?.ml);

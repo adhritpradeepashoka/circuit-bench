@@ -142,6 +142,7 @@ export function createCompiler(options = {}) {
       if (BOARDS[fqbn].esp) await writeFile(join(sketchDir, ESP_HEADER_NAME), espCompatHeader());
       if (BOARDS[fqbn].unoq) await writeFile(join(sketchDir, UNOQ_HEADER_NAME), compatHeader(columnsOf(fqbn)));
       const args = ['compile', '--fqbn', BOARDS[fqbn].real || fqbn, '--warnings', 'default', '--format', 'json', '--output-dir', outDir, '--build-cache-path', cfg.cacheDir];
+      if (BOARDS[fqbn].bin) args.push('--jobs', '1');          // one compiler process at a time: the ARM toolchain in parallel is what runs a 512 MB instance out of memory
       if (cfg.compilerPath && !BOARDS[fqbn].bin) args.push('--build-property', `compiler.path=${cfg.compilerPath.replace(/\/?$/, '/')}`);
       if (cfg.ctagsPath) args.push('--build-property', `runtime.tools.ctags.path=${cfg.ctagsPath}`);
       args.push(sketchDir);

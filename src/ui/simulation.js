@@ -108,7 +108,7 @@ export class Simulation {
       this.code.open?.();
       const errors = (build.diagnostics || []).filter(d => d.severity === 'error');
       const who = boards.length > 1 ? `${boards[i].spec.name}${boards.length > 1 ? ` ${i + 1}` : ''}: ` : '';
-      this.editor.status(build.unreachable ? build.error : errors.length ? `${who}Compile failed — line ${errors[0].line}: ${errors[0].message}` : `${who}Compile failed — see the Output tab`);
+      this.editor.status(build.unreachable ? `${who}${build.error}` : errors.length ? `${who}Compile failed — line ${errors[0].line}: ${errors[0].message}` : `${who}Compile failed — see the Output tab`);
       if (errors.length) { this.code.showBoard?.(boards[i].board?.id); this.code.goToLine?.(errors[0].line); }
       return;
     }
@@ -125,7 +125,7 @@ export class Simulation {
       ctxs.push(ctx);
     }
     this.ctxs = ctxs; this.cur = ctxs[0]; this.monitorCtx = ctxs[0]; this.linkVersion = -1; this.uartLinks = new Map(); this.linkNotes = [];
-    for (const ctx of ctxs) ctx.mcu.attachSerial?.(byte => { if (this.monitorCtx === ctx) this.code.serial?.push(byte); }, (i, byte) => this.routeUart(ctx, i, byte));
+    for (const ctx of ctxs) ctx.mcu.attachSerial?.(byte => { (ctx.serialLog ||= []).push(byte); if (ctx.serialLog.length > 40000) ctx.serialLog.splice(0, 10000); if (this.monitorCtx === ctx) this.code.serial?.push(byte); }, (i, byte) => this.routeUart(ctx, i, byte));
     this.showMonitor(ctxs[0]);
     if (ctxs[0].spec.linux) {                                                  // the Linux side is not emulated: the monitor only looks like its console
       const host = ctxs[0].spec.linux, name = ctxs[0].spec.name;
@@ -153,6 +153,7 @@ export class Simulation {
     const serial = this.code.serial;
     if (!serial || !ctx) return;
     serial.clear(); serial.setBaud(0);
+    for (const byte of ctx.serialLog || []) serial.push(byte);          // what this board has printed so far, not only what it prints from now on
     if (ctx.mcu.usart) ctx.mcu.usart.onConfigurationChange = () => { if (this.monitorCtx === ctx) serial.setBaud(Math.round(ctx.mcu.baud)); };
     if (ctx.spec.chip !== 'rp2040') serial.setBaud(Math.round(ctx.mcu.baud) || 0);               // USB serial has no baud rate to show
   }

@@ -1,3 +1,4 @@
+import { BOARD_SPECS } from '../core/boards.js';
 import { compileSketch as defaultCompile } from '../sim/compile-client.js';
 import { DEFAULT_SKETCH, EXAMPLES } from '../sim/examples.js';
 import { createTextEditor } from './editors/text-editor.js';
@@ -277,6 +278,8 @@ export function initCode({ compile = defaultCompile, editor = createTextEditor()
   examples.addEventListener('change', () => {
     const ex = EXAMPLES[examples.value]; examples.value = '';
     if (!ex) return;
+    const want = ex.board && BOARD_SPECS[ex.board], have = boardOf?.();
+    if (want?.fqbn && have && want.fqbn !== have && !confirm(`This example is written for the ${want.name}, but this project's board is different, so it may not compile. Load it anyway?`)) return;
     const dirty = files.length > 1 || files[0].content !== ex.code;
     if (dirty && !confirm('Replace the current project with this example?')) return;
     setFiles([{ name: MAIN, content: ex.code }]); build();
