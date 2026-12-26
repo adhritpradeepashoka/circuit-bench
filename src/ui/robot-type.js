@@ -18,8 +18,8 @@ export function initRobotType({ editor, projects, onChosen = () => {} }) {
   const later = document.createElement('button'); later.type = 'button'; later.className = 'link-btn rt-later'; later.textContent = 'Decide later'; later.addEventListener('click', close);
   card.append(h, sub, grid, later); root.append(card); document.body.append(root);
 
-  function open() { for (const b of grid.children) b.classList.toggle('on', b.dataset.type === getRobotType()); root.hidden = false; (grid.querySelector('.on') || grid.firstElementChild)?.focus(); }
-  function close() { root.hidden = true; }
+  function open() { for (const b of grid.children) b.classList.toggle('on', b.dataset.type === getRobotType()); root.hidden = false; document.body.classList.add('rt-open'); (grid.querySelector('.on') || grid.firstElementChild)?.focus(); }
+  function close() { root.hidden = true; document.body.classList.remove('rt-open'); }
   async function choose(id) {
     close(); await projects.setRobotType(id); const t = robotType(id);
     editor.status(id === 'standalone' ? 'Showing every part. Ask the AI or add parts to start.' : `${t.name}: the parts, the 3D list, the AI and the Test tab now fit it.`);

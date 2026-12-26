@@ -1656,3 +1656,6 @@ body:is(.robot-asm, .ml-view, .viz-view, .body-view):not(.split) :is(#tip, #hint
   .code-head > * { min-width: 0; }
   .code-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 }
+
+/* the "What do you want to make?" card is the only thing to answer while it is open: the drone / plane cards behind it wait */
+body.rt-open :is(.drone-start, .plane-card, #tip, #hintCard) { display: none !important; }

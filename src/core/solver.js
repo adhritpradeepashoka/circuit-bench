@@ -366,6 +366,14 @@ export function solve(circuit, drive) {
       if (s.v > 0) { const e = supplyNets.get(s.net) || { tag: s.tag, v: s.v, i: 0, limitA: s.limitA, r: 1 / s.g }; e.i += i; supplyNets.set(s.net, e); }
     } else if (!s.pullup && Math.abs(i) > s.limitA) warnings.push({ text: `${s.tag} is sourcing/sinking ${fmt(Math.abs(i))} (${s.rating})` });
   }
+  // Two different supply rails wired together (5V to 3.3V): each supply fights the other and the lower one's regulator is driven backwards
+  const railNets = new Map();
+  for (const src of sources) if (src.power && (src.tag === '5V' || src.tag === '3.3V')) { const e = railNets.get(src.net) || {}; e[src.tag] = src; railNets.set(src.net, e); }
+  for (const e of railNets.values()) {
+    if (!e['5V'] || !e['3.3V']) continue;
+    const back = Math.abs(e['3.3V'].g * (e['3.3V'].v - x[idx.get(e['3.3V'].net)]));
+    warnings.unshift({ text: `5V is wired directly to 3.3V. Two different supplies are fighting: the 5 V side pushes about ${fmt(back)} backwards through the 3.3 V regulator, which can damage the board. Disconnect one of them.` });
+  }
   // A pin that is listening (not driving) while something pushes it beyond the chip's supply: the classic "5 V sensor into a 3.3 V board" mistake
   for (const [pin, ch] of pinChar) {
     const mode = pinMode(pin);

@@ -296,7 +296,14 @@ export function createServer({ compiler = createCompiler(), ai = createAiService
         let rel = adminPage ? 'admin.html' : privacyPage ? 'privacy.html' : blogPage ? 'blog.html' : landing ? 'landing.html' : appPage ? 'index.html' : normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
         if (rel.split(sep).includes('..')) return send(res, 400, { ok: false, error: 'Bad path.' });
         let file = join(staticDir, rel || 'index.html');
-        try { if ((await stat(file)).isDirectory()) file = join(file, 'index.html'); } catch { file = join(staticDir, 'index.html'); }
+        try { if ((await stat(file)).isDirectory()) file = join(file, 'index.html'); }
+        catch {
+          if (adminPage || privacyPage || blogPage || landing || appPage) file = join(staticDir, 'index.html');          // a page of the site whose built file is missing: show the lab
+          else {          // nothing there: a real 404 (the old fallback answered every made-up address with the app and a 200)
+            res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
+            return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · CircuitBench</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 20px;color:#1f282b"><h1 style="font-size:24px">That page does not exist</h1><p>The address may be mistyped, or the page has moved.</p><p><a href="/">CircuitBench home</a> · <a href="/app">Open the lab</a> · <a href="/blog">Blog</a></p>');
+          }
+        }
         const data = await readFile(file);
         res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
         return res.end(data);

@@ -28,3 +28,19 @@ test('a Wi-Fi sketch that cannot build says that Wi-Fi is not simulated', async 
   const other = await compileSketch(sketch, { endpoint: '/api/compile', prebuilt: {}, fetchImpl: reply(200, { ok: false, output: "error: 'foo' was not declared", diagnostics: [] }) });
   assert.doesNotMatch(other.output, /Wi-Fi/);
 });
+
+test('HTTP: made-up addresses are 404, real files and the pages of the site are served', async () => {
+  const { createServer } = await import('../server/server.mjs');
+  const { mkdtemp, writeFile } = await import('node:fs/promises'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'cb-404-'));
+  await writeFile(join(dir, 'index.html'), '<title>LAB</title>'); await writeFile(join(dir, 'landing.html'), '<title>HOME</title>'); await writeFile(join(dir, 'robots.txt'), 'User-agent: *\nAllow: /\n');
+  const srv = createServer({ staticDir: dir });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const get = p => fetch(`http://127.0.0.1:${srv.address().port}${p}`);
+  try {
+    assert.equal((await get('/')).status, 200); assert.equal((await get('/app')).status, 200);
+    const robots = await get('/robots.txt'); assert.equal(robots.status, 200); assert.match(await robots.text(), /User-agent/);
+    for (const p of ['/sitemap.xml', '/no-such-page', '/nested/made/up', '/x.png']) assert.equal((await get(p)).status, 404, p);
+    assert.match(await (await get('/no-such-page')).text(), /That page does not exist/);
+  } finally { srv.close(); }
+});

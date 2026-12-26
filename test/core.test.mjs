@@ -453,6 +453,15 @@ test('regression (user report): LED straddling the + and − rails with the resi
   assert.ok(!r.warnings.some(w => /resistor|add a|wire its|should|needs/i.test(w.text)), 'facts only — no advice');
 });
 
+test('5V wired straight to 3.3V is reported, and a board with no such wire is not', () => {
+  const { state } = build();
+  assert.deepEqual(solve(compile(state), { pins: new Map(), pressed: new Set() }).warnings, []);
+  state.wires.push(wire('w1', { part: 'uno', pin: '5V' }, { part: 'uno', pin: '3.3V' }));
+  const r = solve(compile(state), { pins: new Map(), pressed: new Set() });
+  assert.equal(r.warnings.length, 1);
+  assert.match(r.warnings[0].text, /^5V is wired directly to 3\.3V\. Two different supplies are fighting: the 5 V side pushes about \d+ mA backwards/);
+});
+
 test('supplies are not ideal: 5V (USB, 500 mA) and 3.3V (regulator, 150 mA) report what they deliver and their limits; a dead short is a short', () => {
   const load = (pin, ohms) => {
     const { state, res } = build(); res.ohms = ohms;
